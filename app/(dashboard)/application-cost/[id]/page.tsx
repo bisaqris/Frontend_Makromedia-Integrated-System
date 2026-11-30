@@ -4,8 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
-import { formatDateID } from '@/lib/utils';
+import { formatDateID, getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
+import { useAuth } from '@/context/AuthContext';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 
 const formatRupiahWithSpace = (val: number) => {
@@ -15,10 +16,13 @@ const formatRupiahWithSpace = (val: number) => {
 export default function ApplicationCostDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { role } = useAuth();
+  const canApproveCost = role === 'DIREKTUR';
 
   const id = params?.id as string;
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -33,8 +37,10 @@ export default function ApplicationCostDetailPage() {
         setItem(record);
         setNotes(record?.notes || '');
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data biaya produksi dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -54,10 +60,7 @@ export default function ApplicationCostDetailPage() {
       router.push('/application-cost');
     } catch (err: unknown) {
       setIsSubmitting(false);
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || 'Gagal memperbarui status pengajuan.';
-      showToast.error(msg);
+      showToast.error(getApiErrorMessage(err, 'Gagal memperbarui status pengajuan.'));
     }
   };
 
@@ -78,6 +81,21 @@ export default function ApplicationCostDetailPage() {
   };
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!item) {
     return (
@@ -295,6 +313,7 @@ export default function ApplicationCostDetailPage() {
       })()}
 
       {/* Action Buttons Row (Cancel, Revise, Approve) WITHOUT Preview Button */}
+      {canApproveCost && (
       <div className="flex items-center justify-between pt-4">
         <Button
           type="button"
@@ -329,6 +348,7 @@ export default function ApplicationCostDetailPage() {
           </Button>
         </div>
       </div>
+      )}
     </div>
   );
 }

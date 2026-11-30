@@ -5,22 +5,16 @@ import { useParams, useRouter } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
+import { getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
-import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
+import { cleanSignerName, invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import { useAuth } from '@/context/AuthContext';
-import { USE_MOCK } from '@/lib/services/mockFlag';
 import {
   ApplicationCostItem,
   ApplicationCostStatus,
   CompanyProfile,
 } from '@/types/application-cost';
-
-const DEFAULT_INVOICE_TERMS = [
-  'Pembayaran wajib dilakukan maksimal sesuai tanggal jatuh tempo yang tertera.',
-  'Keterlambatan pembayaran dapat dikenakan penyesuaian jadwal serah terima proyek.',
-  'Pembayaran dianggap sah apabila telah melampirkan bukti transfer resmi ke finance.',
-];
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
@@ -30,57 +24,37 @@ export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
-  const canManageInvoice = USE_MOCK || role === 'FINANCE' || role === 'DIREKTUR';
+  const canManageInvoice = role === 'FINANCE' || role === 'DIREKTUR';
 
   const id = params?.id as string;
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
-    // Immediately hydrate latest invoice setting on client mount
-    setInvoiceSetting(invoiceSettingService.getSetting());
-
-    let isMounted = true;
-    invoiceSettingService
-      .fetchFromBackend()
-      .then((fresh) => {
-        if (isMounted && fresh) {
-          setInvoiceSetting(fresh);
-        }
-      })
-      .catch(() => {});
-
-    const handleSettingUpdate = () => {
-      if (isMounted) {
-        setInvoiceSetting(invoiceSettingService.getSetting());
-      }
-    };
-    window.addEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-    window.addEventListener('storage', handleSettingUpdate);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-      window.removeEventListener('storage', handleSettingUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
     let isMounted = true;
 
-    Promise.all([applicationCostService.getById(id, 'Invoice'), companyService.getProfile()])
-      .then(([record, companyProfile]) => {
+    Promise.all([
+      applicationCostService.getById(id, 'Invoice'),
+      companyService.getProfile(),
+      invoiceSettingService.fetchFromBackend(),
+    ])
+      .then(([record, companyProfile, setting]) => {
         if (!isMounted) return;
         setItem(record);
         setProfile(companyProfile);
+        setInvoiceSetting(setting);
         setNotes(record?.notes || '');
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data invoice dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -110,9 +84,9 @@ export default function InvoiceDetailPage() {
       );
       showToast[tone](message);
       router.push('/application-cost');
-    } catch {
+    } catch (err: unknown) {
       setIsSubmitting(false);
-      showToast.error('Gagal memperbarui status pengajuan.');
+      showToast.error(getApiErrorMessage(err, 'Gagal memperbarui status pengajuan.'));
     }
   };
 
@@ -125,6 +99,21 @@ export default function InvoiceDetailPage() {
   };
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!item) {
     return (
@@ -153,15 +142,10 @@ export default function InvoiceDetailPage() {
   const previousPayment = item.previousPayment ?? 0;
   const contractVal = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
   const invoiceAmount = Math.max(0, contractVal - previousPayment);
-  const rawSignerName = invoiceSetting.signerName || item.projectOfficer || 'Budi Santoso';
-  const signerName = rawSignerName.replace(/\s*\([^)]*\)/g, '').trim();
-  const signerPosition = invoiceSetting.signerPosition || 'Penanggung Jawab';
-  const bankAccounts = (invoiceSetting.bankAccounts && invoiceSetting.bankAccounts.length > 0)
-    ? invoiceSetting.bankAccounts
-    : (item.bankAccounts || []);
-  const termsList = (invoiceSetting.termsOfCondition && invoiceSetting.termsOfCondition.length > 0)
-    ? invoiceSetting.termsOfCondition
-    : (item.termsOfCondition || DEFAULT_INVOICE_TERMS);
+  const signerName = cleanSignerName(invoiceSetting.signerName || '');
+  const signerPosition = invoiceSetting.signerPosition || '';
+  const bankAccounts = invoiceSetting.bankAccounts ?? [];
+  const termsList = invoiceSetting.termsOfCondition ?? [];
   const paymentInstruction = invoiceSetting.paymentInstruction || item.paymentInstruction || '';
 
   return (
@@ -183,8 +167,8 @@ export default function InvoiceDetailPage() {
               Bill From
             </span>
             <h3 className="text-base font-bold text-slate-800">{profile?.name || '-'}</h3>
-            <p className="text-xs font-bold text-[#0066ff]">{signerName}</p>
-            <p className="text-[11px] text-slate-400 font-normal">{signerPosition}</p>
+            <p className="text-xs font-bold text-[#0066ff]">{signerName || '-'}</p>
+            <p className="text-[11px] text-slate-400 font-normal">{signerPosition || '-'}</p>
             <p className="text-xs text-slate-500 font-normal">{profile?.address || '-'}</p>
             <p className="text-xs text-slate-500 font-normal">{profile?.email || '-'}</p>
           </div>

@@ -1,42 +1,31 @@
 import { apiClient } from '@/lib/apiClient';
-import { CreateManpowerDTO, ManpowerRecord, UpdateManpowerDTO } from '@/types/manpower';
-import { mockManpowerRecords } from '@/lib/mock/manpower.mock';
-import { USE_MOCK, cloneMock } from './mockFlag';
-import { skillService } from './skillService';
+import {
+  CreateManpowerDTO,
+  ManpowerCreateResult,
+  ManpowerRecord,
+  UpdateManpowerDTO,
+} from '@/types/manpower';
+import { Role } from '@/types/user';
 import { positionService } from './positionService';
-
-// Store in-memory untuk mode mock (direset saat halaman di-reload).
-let mockStore: ManpowerRecord[] | null = null;
-export const getMockManpowerStore = (): ManpowerRecord[] => (mockStore ??= cloneMock(mockManpowerRecords));
-const getMockStore = (): ManpowerRecord[] => getMockManpowerStore();
-
-const sanitizeManpower = (
-  record: ManpowerRecord,
-  activeSkills?: Set<string>,
-  activePositions?: Set<string>
-): ManpowerRecord => ({
-  ...record,
-  position:
-    activePositions && record.position && !activePositions.has(record.position.trim())
-      ? ''
-      : record.position,
-  skills:
-    activeSkills && Array.isArray(record.skills)
-      ? record.skills.filter((sk) => activeSkills.has(sk.trim()))
-      : record.skills,
-});
+import { skillService } from './skillService';
 
 interface BackendManpower {
   id: string;
   name: string;
   position?: string | null;
+  positionId?: string | null;
   positionRef?: { id: string; name: string; isActive?: boolean } | null;
+  role?: string | null;
   email?: string | null;
   phone?: string | null;
   skill?: string | null;
   employmentStatus?: string | null;
   gender?: 'MALE' | 'FEMALE' | string | null;
   dateOfBirth?: string | null;
+  joinDate?: string | null;
+  createdAt?: string;
+  userId?: string | null;
+  user?: { id: string; email?: string | null; role?: string | null } | null;
   province?: string | null;
   city?: string | null;
   subdistrict?: string | null;
@@ -45,13 +34,20 @@ interface BackendManpower {
   bankName?: string | null;
   bankAccountNo?: string | null;
   accountHolder?: string | null;
-  createdAt?: string;
-  skills?: Array<{ skill: { name: string; isActive?: boolean } }>;
+  skills?: Array<{ skill: { id?: string; name: string; isActive?: boolean } }>;
 }
 
 interface BackendPaginatedManpower {
   data: BackendManpower[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  meta?: { total?: number; page?: number; limit?: number; totalPages?: number };
+}
+
+interface BackendCreateResponse {
+  generatedPassword?: string | null;
+  password?: string | null;
+  user?: { id: string; email?: string | null; role?: string | null } | null;
+  manpower?: BackendManpower | null;
+  data?: unknown;
 }
 
 const employmentStatusFromApi = (value?: string | null): ManpowerRecord['employmentStatus'] => {
@@ -68,6 +64,23 @@ const employmentStatusFromApi = (value?: string | null): ManpowerRecord['employm
   }
 };
 
+const toIsoDate = (value?: string): string | undefined => {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return isNaN(date.getTime()) ? value : date.toISOString();
+};
+
+const asBackendManpower = (raw: unknown): BackendManpower => {
+  let value = raw;
+  for (let i = 0; i < 2 && value && typeof value === 'object' && !('id' in value) && 'data' in value; i++) {
+    value = (value as { data: unknown }).data;
+  }
+  if (!value || typeof value !== 'object' || !('id' in value) || !('name' in value)) {
+    throw new Error('Respons backend tidak memuat data manpower yang valid.');
+  }
+  return value as BackendManpower;
+};
+
 const mapManpower = (record: BackendManpower): ManpowerRecord => ({
   id: record.id,
   fullName: record.name,
@@ -75,7 +88,10 @@ const mapManpower = (record: BackendManpower): ManpowerRecord => ({
   email: record.email ?? undefined,
   gender: record.gender === 'FEMALE' ? 'Female' : record.gender === 'MALE' ? 'Male' : undefined,
   dateOfBirth: record.dateOfBirth ? record.dateOfBirth.slice(0, 10) : '',
-  position: (record.positionRef && record.positionRef.isActive === false) ? '' : (record.position ?? ''),
+  position: record.positionRef && record.positionRef.isActive === false ? '' : (record.position ?? ''),
+  positionId: record.positionId ?? record.positionRef?.id,
+  role: (record.role as ManpowerRecord['role']) || 'PRODUKSI',
+  userId: record.userId ?? record.user?.id,
   employmentStatus: employmentStatusFromApi(record.employmentStatus),
   skills:
     record.skills
@@ -90,22 +106,24 @@ const mapManpower = (record: BackendManpower): ManpowerRecord => ({
   bankName: record.bankName ?? '',
   accountNumber: record.bankAccountNo ?? '',
   accountHolder: record.accountHolder ?? '',
-  joinDate: record.createdAt?.slice(0, 10) ?? '',
+  joinDate: record.joinDate ? record.joinDate.slice(0, 10) : '',
 });
 
-const manpowerToApi = (record: Partial<CreateManpowerDTO> & { positionId?: string }) => ({
+const manpowerToApi = (
+  record: Partial<CreateManpowerDTO> & { positionId?: string }
+): Record<string, unknown> => ({
   ...(record.fullName !== undefined && { name: record.fullName }),
   ...(record.position !== undefined && { position: record.position }),
   ...(record.positionId !== undefined && { positionId: record.positionId }),
+  ...(record.role !== undefined && { role: record.role }),
+  ...(record.joinDate !== undefined && record.joinDate !== '' && { joinDate: record.joinDate }),
   ...(record.email !== undefined && { email: record.email || undefined }),
   ...(record.phoneNumber !== undefined && { phone: record.phoneNumber }),
   ...(record.employmentStatus !== undefined && { employmentStatus: record.employmentStatus }),
   ...(record.gender !== undefined && {
     gender: record.gender ? (record.gender.toUpperCase() as 'MALE' | 'FEMALE') : undefined,
   }),
-  ...(record.dateOfBirth !== undefined && {
-    dateOfBirth: record.dateOfBirth ? new Date(record.dateOfBirth).toISOString() : undefined,
-  }),
+  ...(record.dateOfBirth !== undefined && { dateOfBirth: toIsoDate(record.dateOfBirth) }),
   ...(record.province !== undefined && { province: record.province }),
   ...(record.city !== undefined && { city: record.city }),
   ...(record.subdistrict !== undefined && { subdistrict: record.subdistrict }),
@@ -117,148 +135,126 @@ const manpowerToApi = (record: Partial<CreateManpowerDTO> & { positionId?: strin
   ...(record.skills !== undefined && { skill: record.skills.join(', ') }),
 });
 
+const resolvePositionId = async (payload: Record<string, unknown>, position?: string): Promise<void> => {
+  if (payload.positionId || !position) return;
+  const positions = await positionService.getAll();
+  const matched = positions.find(
+    (p) => p.name.trim().toLowerCase() === position.trim().toLowerCase()
+  );
+  if (!matched) {
+    throw new Error(`Posisi "${position}" tidak ditemukan di master data position.`);
+  }
+  payload.positionId = matched.id;
+};
+
+/** Skill ditulis lewat endpoint khusus; skill baru dibuat dulu via API master data. */
+const syncSkills = async (id: string, names: string[]): Promise<void> => {
+  const allSkills = await skillService.getAll();
+  const skillIds: string[] = [];
+
+  for (const rawName of names) {
+    const name = rawName.trim();
+    if (!name) continue;
+    let matched = allSkills.find((s) => s.name.trim().toLowerCase() === name.toLowerCase());
+    if (!matched) {
+      matched = await skillService.create({ name });
+      allSkills.push(matched);
+    }
+    if (!skillIds.includes(matched.id)) skillIds.push(matched.id);
+  }
+
+  await apiClient.put(`/manpower/${id}/skills`, { skillIds });
+};
+
+const extractCreateResponse = (
+  raw: unknown
+): { record: BackendManpower; generatedPassword?: string; user?: BackendCreateResponse['user'] } => {
+  let current: unknown = raw;
+  let generatedPassword: string | undefined;
+  let user: BackendCreateResponse['user'];
+
+  for (let depth = 0; depth < 3 && current && typeof current === 'object'; depth++) {
+    const value = current as BackendCreateResponse;
+    if (typeof value.generatedPassword === 'string') generatedPassword = value.generatedPassword;
+    else if (typeof value.password === 'string') generatedPassword = value.password;
+    if (value.user && typeof value.user === 'object') user = value.user;
+    if (value.manpower && typeof value.manpower === 'object') {
+      return { record: value.manpower, generatedPassword, user };
+    }
+    if ('id' in value && 'name' in value) {
+      return { record: value as unknown as BackendManpower, generatedPassword, user };
+    }
+    if (value.data && typeof value.data === 'object') {
+      current = value.data;
+      continue;
+    }
+    break;
+  }
+
+  throw new Error('Backend tidak mengembalikan data manpower yang valid.');
+};
+
 export const manpowerService = {
   getAll: async (): Promise<ManpowerRecord[]> => {
-    let records: ManpowerRecord[];
-    if (USE_MOCK) {
-      records = cloneMock(getMockStore());
-    } else {
-      const response = await apiClient.get<BackendPaginatedManpower>('/manpower', {
-        params: { page: 1, limit: 100 },
+    const response = await apiClient.get<BackendPaginatedManpower>('/manpower', {
+      params: { page: 1, limit: 100 },
+    });
+    const records = (response.data.data ?? []).map(asBackendManpower).map(mapManpower);
+    const totalPages = response.data.meta?.totalPages ?? 1;
+
+    for (let page = 2; page <= totalPages; page++) {
+      const next = await apiClient.get<BackendPaginatedManpower>('/manpower', {
+        params: { page, limit: 100 },
       });
-      records = response.data.data.map(mapManpower);
+      records.push(...(next.data.data ?? []).map(asBackendManpower).map(mapManpower));
     }
-    try {
-      const [actSkills, actPositions] = await Promise.all([
-        skillService.getActiveNames(),
-        positionService.getActiveNames(),
-      ]);
-      const skillSet = new Set(actSkills.map((s) => s.trim()));
-      const posSet = new Set(actPositions.map((p) => p.trim()));
-      return records.map((r) => sanitizeManpower(r, skillSet, posSet));
-    } catch {
-      return records;
-    }
+
+    return records;
   },
 
   getById: async (id: string): Promise<ManpowerRecord | null> => {
-    let record: ManpowerRecord | null = null;
-    if (USE_MOCK) {
-      record = cloneMock(getMockStore().find((m) => m.id === id) ?? null);
-    } else {
-      const response = await apiClient.get<BackendManpower>(`/manpower/${id}`);
-      record = mapManpower(response.data);
-    }
-    if (!record) return null;
-    try {
-      const [actSkills, actPositions] = await Promise.all([
-        skillService.getActiveNames(),
-        positionService.getActiveNames(),
-      ]);
-      const skillSet = new Set(actSkills.map((s) => s.trim()));
-      const posSet = new Set(actPositions.map((p) => p.trim()));
-      return sanitizeManpower(record, skillSet, posSet);
-    } catch {
-      return record;
-    }
+    const response = await apiClient.get<unknown>(`/manpower/${id}`);
+    return mapManpower(asBackendManpower(response.data));
   },
 
-  create: async (data: CreateManpowerDTO): Promise<ManpowerRecord> => {
-    if (USE_MOCK) {
-      const newRecord: ManpowerRecord = {
-        ...data,
-        id: `mp-${crypto.randomUUID()}`,
-        joinDate: data.joinDate ?? new Date().toISOString().slice(0, 10),
-      };
-      getMockStore().unshift(newRecord);
-      return cloneMock(newRecord);
+  create: async (data: CreateManpowerDTO): Promise<ManpowerCreateResult> => {
+    const payload = manpowerToApi(data);
+    await resolvePositionId(payload, data.position);
+
+    // Frontend tidak pernah mengirim password; backend membuatnya saat createAccount=true.
+    const hasPassword = Boolean((data as { password?: unknown }).password);
+    if (data.email && !hasPassword) payload.createAccount = true;
+
+    const response = await apiClient.post<unknown>('/manpower', payload);
+    const { record, generatedPassword, user } = extractCreateResponse(response.data);
+    const created = mapManpower(record);
+
+    if (Array.isArray(data.skills)) {
+      await syncSkills(created.id, data.skills);
     }
 
-    const payload: ReturnType<typeof manpowerToApi> = manpowerToApi(data);
-    if (!payload.positionId && data.position) {
-      try {
-        const positions = await positionService.getAll();
-        const matched = positions.find(
-          (p) => p.name.trim().toLowerCase() === data.position?.trim().toLowerCase()
-        );
-        if (matched) {
-          payload.positionId = matched.id;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const response = await apiClient.post<BackendManpower>('/manpower', payload);
-    const created = mapManpower(response.data);
-
-    if (Array.isArray(data.skills) && data.skills.length > 0) {
-      try {
-        const allSkills = await skillService.getAll();
-        const skillIds = data.skills
-          .map((skName) => allSkills.find((s) => s.name.trim().toLowerCase() === skName.trim().toLowerCase())?.id)
-          .filter(Boolean) as string[];
-        if (skillIds.length > 0) {
-          await apiClient.put(`/manpower/${created.id}/skills`, { skillIds });
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    return created;
+    return {
+      ...created,
+      generatedPassword,
+      user: user ? { id: user.id, email: user.email ?? undefined, role: user.role as Role } : undefined,
+    };
   },
 
   update: async (id: string, data: UpdateManpowerDTO): Promise<ManpowerRecord> => {
-    if (USE_MOCK) {
-      const store = getMockStore();
-      const index = store.findIndex((m) => m.id === id);
-      if (index === -1) throw new Error(`Manpower dengan id "${id}" tidak ditemukan.`);
-      store[index] = { ...store[index], ...data };
-      return cloneMock(store[index]);
-    }
+    const payload = manpowerToApi(data);
+    await resolvePositionId(payload, data.position);
 
-    const payload: ReturnType<typeof manpowerToApi> = manpowerToApi(data);
-    if (!payload.positionId && data.position) {
-      try {
-        const positions = await positionService.getAll();
-        const matched = positions.find(
-          (p) => p.name.trim().toLowerCase() === data.position?.trim().toLowerCase()
-        );
-        if (matched) {
-          payload.positionId = matched.id;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const response = await apiClient.patch<BackendManpower>(
-      `/manpower/${id}`,
-      payload
-    );
-    const updated = mapManpower(response.data);
+    const response = await apiClient.patch<unknown>(`/manpower/${id}`, payload);
+    const updated = mapManpower(asBackendManpower(response.data));
 
     if (Array.isArray(data.skills)) {
-      try {
-        const allSkills = await skillService.getAll();
-        const skillIds = data.skills
-          .map((skName) => allSkills.find((s) => s.name.trim().toLowerCase() === skName.trim().toLowerCase())?.id)
-          .filter(Boolean) as string[];
-        await apiClient.put(`/manpower/${id}/skills`, { skillIds });
-      } catch {
-        // ignore
-      }
+      await syncSkills(id, data.skills);
     }
 
     return updated;
   },
 
   delete: async (id: string): Promise<void> => {
-    if (USE_MOCK) {
-      mockStore = getMockStore().filter((m) => m.id !== id);
-      return;
-    }
     await apiClient.delete(`/manpower/${id}`);
   },
 };

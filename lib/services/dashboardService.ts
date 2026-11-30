@@ -6,9 +6,6 @@ import {
   FinancialDashboardSummary,
   ProjectCategoryCounts,
 } from '@/types/dashboard';
-import { mockProjects } from '@/lib/mock/projects.mock';
-import { mockDashboardCategories } from '@/lib/mock/dashboard.mock';
-import { USE_MOCK, cloneMock } from './mockFlag';
 
 export interface CalendarRangeParams {
   start: string;
@@ -64,35 +61,14 @@ export const dashboardService = {
     params?: CalendarRangeParams,
     userRole?: string
   ): Promise<CalendarEvent[]> => {
-    if (USE_MOCK) {
-      return cloneMock(
-        mockProjects.map((project) => {
-          const startDate = project.startDate ?? project.projectStarts ?? '';
-          const endDate = project.endDate ?? project.deadline ?? startDate;
-          return {
-            id: project.id,
-            title: project.name,
-            startDate,
-            endDate,
-            type: 'EVENT' as const,
-            projectId: project.id,
-            category: project.category,
-          };
-        }).filter((event) => event.startDate)
-      );
-    }
-
-    // 1. Fetch raw calendar events and project metadata in parallel
     const [eventsResponse, projectsData] = await Promise.all([
-      apiClient
-        .get<BackendCalendarEvent[]>('/calendar/events', {
-          params:
-            params?.start && params?.end
-              ? { start: params.start, end: params.end }
-              : undefined,
-        })
-        .catch(() => ({ data: [] as BackendCalendarEvent[] })),
-      projectService.getProjects({ limit: 100 }).catch(() => ({ data: [] as Project[], total: 0 })),
+      apiClient.get<BackendCalendarEvent[]>('/calendar/events', {
+        params:
+          params?.start && params?.end
+            ? { start: params.start, end: params.end }
+            : undefined,
+      }),
+      projectService.getProjects({ limit: 100 }),
     ]);
 
     const projectMap = new Map<string, Project>();
@@ -107,7 +83,6 @@ export const dashboardService = {
 
     for (const raw of eventsResponse.data) {
       if (!raw.date) continue;
-      // RBAC: Filter out financial invoice due dates for PM and Produksi
       if (raw.type === 'INVOICE_DUE' && isNonFinancialRole) {
         continue;
       }
@@ -142,7 +117,6 @@ export const dashboardService = {
       }
     }
 
-    // Include projects that have no eventDate on the backend but have startDate & endDate
     for (const proj of projectsData.data) {
       if (!seenProjectEventIds.has(proj.id)) {
         const startDate = proj.startDate || proj.projectStarts;
@@ -168,12 +142,6 @@ export const dashboardService = {
     counts: ProjectCategoryCounts;
     includesCalendarProjects: boolean;
   }> => {
-    if (USE_MOCK) {
-      return {
-        counts: cloneMock(mockDashboardCategories),
-        includesCalendarProjects: false,
-      };
-    }
     const response = await apiClient.get<BackendProjectCounts>('/dashboard/project-counts');
     const counts = { ...EMPTY_COUNTS };
     for (const [category, count] of Object.entries(response.data.byCategory)) {
@@ -184,25 +152,6 @@ export const dashboardService = {
   },
 
   getFinancialSummary: async (): Promise<FinancialDashboardSummary> => {
-    if (USE_MOCK) {
-      const totalContractValue = mockProjects.reduce(
-        (sum, project) => sum + (project.budget ?? 0),
-        0
-      );
-      const totalPaid = mockProjects.reduce(
-        (sum, project) => sum + (project.totalPaid ?? 0),
-        0
-      );
-      return {
-        totalContractValue,
-        totalPaid,
-        restOfBill: Math.max(0, totalContractValue - totalPaid),
-        totalProjectCost: mockProjects.reduce(
-          (sum, project) => sum + (project.totalCost ?? 0),
-          0
-        ),
-      };
-    }
     const response = await apiClient.get<BackendFinancialSummary>('/dashboard/summary');
     return {
       totalContractValue: Number(response.data.totalContractValue),

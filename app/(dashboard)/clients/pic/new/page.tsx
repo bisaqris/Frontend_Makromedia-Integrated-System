@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Combobox from '@/components/ui/Combobox';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { ClientCompany } from '@/types/client';
 
 export default function AddPICClientPage() {
@@ -22,7 +22,7 @@ export default function AddPICClientPage() {
 
   useEffect(() => {
     let isMounted = true;
-    clientService
+    companyClientService
       .getCompanies()
       .then((data) => {
         if (isMounted) setCompanies(data);
@@ -95,7 +95,7 @@ export default function AddPICClientPage() {
     try {
       const selectedCompany = companies.find((c) => c.id === formData.company);
 
-      await clientService.createPIC({
+      await picClientService.create({
         name: formData.name.trim(),
         clientId: formData.company,
         company: selectedCompany?.name || '',
@@ -105,8 +105,8 @@ export default function AddPICClientPage() {
 
       showToast.success(`PIC Client "${formData.name.trim()}" berhasil ditambahkan!`);
       router.push('/clients/pic');
-    } catch {
-      showToast.error('Gagal menyimpan PIC Client.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menyimpan PIC Client.');
     } finally {
       setIsSubmitting(false);
     }

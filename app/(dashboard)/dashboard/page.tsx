@@ -78,7 +78,6 @@ export default function DashboardPage() {
         setCategoryCountsIncludeCalendarProjects(includesCalendarProjects);
       })
       .catch(() => {
-        setCategoryBaseline(EMPTY_CATEGORY_COUNTS);
         showToast.error('Gagal memuat jumlah proyek per kategori.');
       });
   }, []);
@@ -92,7 +91,6 @@ export default function DashboardPage() {
       .getFinancialSummary()
       .then(setFinancialTotals)
       .catch(() => {
-        setFinancialTotals(EMPTY_FINANCIAL_TOTALS);
         showToast.error('Gagal memuat ringkasan finansial.');
       });
   }, [isFinancialRole]);
@@ -114,7 +112,6 @@ export default function DashboardPage() {
 
         setEvents(await dashboardService.getCalendarEvents({ start, end }, role || undefined));
       } catch {
-        setEvents([]);
         showToast.error('Gagal memuat event kalender.');
       } finally {
         setIsLoading(false);

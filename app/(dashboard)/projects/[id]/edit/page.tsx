@@ -9,7 +9,7 @@ import Combobox from '@/components/ui/Combobox';
 import Button from '@/components/ui/Button';
 import DatePickerInput from '@/components/ui/DatePickerInput';
 import projectService from '@/lib/services/projectService';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { userService } from '@/lib/services/userService';
 import { ProjectCategory, ProjectStatus } from '@/types/project';
 import { ClientCompany, ClientPIC } from '@/types/client';
@@ -100,8 +100,8 @@ export default function EditProjectPage({ params }: EditProjectPageProps) {
       try {
         const [project, companyList, picList, pmList] = await Promise.all([
           projectService.getProjectById(id),
-          clientService.getCompanies(),
-          clientService.getPICs(),
+          companyClientService.getCompanies(),
+          picClientService.getPICs(),
           userService.getProjectManagers(),
         ]);
 

@@ -24,7 +24,6 @@ import { projectWorkflowService } from '@/lib/services/projectWorkflowService';
 import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import DatePickerInput from '@/components/ui/DatePickerInput';
 import { isValidUrl, normalizeUrl } from '@/lib/utils';
-import { USE_MOCK } from '@/lib/services/mockFlag';
 import {
   ExternalLink,
   Plus,
@@ -118,15 +117,15 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const isProjectDone = project.status === 'DONE' || project.status === 'COMPLETED';
 
   const canManageTasks =
-    !isProjectDone && (USE_MOCK || role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
+    !isProjectDone && (role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
   const canUpdateTaskProgress =
-    !isProjectDone && (USE_MOCK || role === 'PROJECT_MANAGER' || role === 'PRODUKSI' || role === 'DIREKTUR');
-  const canRecordPayment = !isProjectDone && (USE_MOCK || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
+    !isProjectDone && (role === 'PROJECT_MANAGER' || role === 'PRODUKSI' || role === 'DIREKTUR');
+  const canRecordPayment = !isProjectDone && (role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
   const canManageProductionCost =
-    !isProjectDone && (USE_MOCK || role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
-  const canCreateInvoice = !isProjectDone && (USE_MOCK || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
+    !isProjectDone && (role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
+  const canCreateInvoice = !isProjectDone && (role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES');
   const canManageLinks =
-    !isProjectDone && (USE_MOCK || role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES' || role === 'PRODUKSI');
+    !isProjectDone && (role === 'PROJECT_MANAGER' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'SALES' || role === 'PRODUKSI');
 
   // Determine Tab List per Role
   const mainTabOptions = React.useMemo(() => {
@@ -224,7 +223,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
           }))
         );
       }
-    }).catch(() => {});
+    }).catch((error) => {
+      showToast.error(error instanceof Error ? error.message : 'Gagal memuat daftar PIC task.');
+    });
     return () => { isMounted = false; };
   }, []);
 
@@ -249,55 +250,19 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const [editingPayment, setEditingPayment] = useState<PaymentHistoryItem | null>(null);
   const [deletePaymentId, setDeletePaymentId] = useState<string | null>(null);
 
-  const [costSubmissionStatus, setCostSubmissionStatus] = useState<'DRAFT' | 'PENDING'>('DRAFT');
   const [quotationPersisted, setQuotationPersisted] = useState(
-    !USE_MOCK && Boolean(project.quotationItems?.length)
+    Boolean(project.quotationItems?.length)
   );
   const [invoicePersisted, setInvoicePersisted] = useState(
-    !USE_MOCK && Boolean(project.invoiceItems?.length)
+    Boolean(project.invoiceItems?.length)
   );
-  const [quotationDiscount, setQuotationDiscount] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const stored = localStorage.getItem(`makromedia_project_${project.id}_tax`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed.quotationDiscount === 'number') return parsed.quotationDiscount;
-      }
-    } catch {
-      // ignore
-    }
-    return 0;
-  });
-
-  const [quotationPph, setQuotationPph] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const stored = localStorage.getItem(`makromedia_project_${project.id}_tax`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed.quotationPph === 'number') return parsed.quotationPph;
-      }
-    } catch {
-      // ignore
-    }
-    return invoiceSettingService.getSetting().pphPercent;
-  });
+  const [quotationDiscount, setQuotationDiscount] = useState<number>(0);
+  const [quotationPph, setQuotationPph] = useState<number>(() =>
+    invoiceSettingService.getSetting().pphPercent
+  );
   const [isUpdatingQuotation, setIsUpdatingQuotation] = useState<boolean>(false);
 
-  const [invoiceDiscount, setInvoiceDiscount] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const stored = localStorage.getItem(`makromedia_project_${project.id}_tax`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed.invoiceDiscount === 'number') return parsed.invoiceDiscount;
-      }
-    } catch {
-      // ignore
-    }
-    return 0;
-  });
+  const [invoiceDiscount, setInvoiceDiscount] = useState<number>(0);
 
   // Invoice PPh rate is centrally determined by Setting and locked from manual edit in project
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
@@ -310,7 +275,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       .then((fresh) => {
         if (isMounted && fresh) setInvoiceSetting(fresh);
       })
-      .catch(() => {});
+      .catch((error) => {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat pengaturan invoice.');
+      });
 
     const handleSettingUpdate = () => {
       if (isMounted) setInvoiceSetting(invoiceSettingService.getSetting());
@@ -324,72 +291,32 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     };
   }, []);
 
-  const [invoiceDueDate, setInvoiceDueDate] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`makromedia_project_${project.id}_tax`);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed.invoiceDueDate) return parsed.invoiceDueDate;
-        }
-      } catch {
-        // ignore
-      }
-    }
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  });
+  const [invoiceDueDate, setInvoiceDueDate] = useState<string>(() =>
+    new Date().toISOString().split('T')[0]
+  );
 
   const [isUpdatingInvoice, setIsUpdatingInvoice] = useState<boolean>(false);
 
+  // Tax values live in React state and are sent to the backend with the document.
   const saveTaxState = (
-    qDisc = quotationDiscount,
-    qPph = quotationPph,
-    invDisc = invoiceDiscount,
-    invPph = invoicePph,
-    invDueDate = invoiceDueDate
-  ) => {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(
-          `makromedia_project_${project.id}_tax`,
-          JSON.stringify({
-            quotationDiscount: qDisc,
-            quotationPph: qPph,
-            invoiceDiscount: invDisc,
-            invoicePph: invPph,
-            invoiceDueDate: invDueDate,
-          })
-        );
-      }
-    } catch {
-      // ignore
-    }
-  };
+    _qDisc?: number,
+    _qPph?: number,
+    _invDisc?: number,
+    _invPph?: number,
+    _invDueDate?: string
+  ) => {};
 
-  const [generalBrief, setGeneralBrief] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`makromedia_project_brief_${project.id}`);
-        if (stored !== null) return stored;
-      } catch {
-        // ignore
-      }
-    }
-    return project.generalBrief || '';
-  });
+  const [generalBrief, setGeneralBrief] = useState<string>(project.generalBrief || '');
 
   // Tasks (sumber: data project; kosong jika project belum punya task)
   const [tasks, setTasks] = useState<ProjectTask[]>(() => project.tasks || []);
 
   const [costItems, setCostItems] = useState<ProjectCostItem[]>(project.costItems || []);
   const [quotationItems, setQuotationItems] = useState<ProjectCostItem[]>(
-    project.quotationItems ?? project.costItems ?? []
+    project.quotationItems ?? []
   );
-
-  // Invoice Items (sumber: cost item project)
   const [invoiceItems, setInvoiceItems] = useState<ProjectCostItem[]>(
-    project.invoiceItems ?? project.costItems ?? []
+    project.invoiceItems ?? []
   );
 
   const [deliverablesLinkState, setDeliverablesLinkState] = useState<string>(
@@ -408,49 +335,63 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   useEffect(() => {
     let isMounted = true;
-    if (typeof window !== 'undefined') {
-      const savedDeliverable = localStorage.getItem(`project_deliverables_${project.id}`);
-      if (savedDeliverable) {
-        setDeliverablesLinkState(savedDeliverable);
-      }
-      const savedLinks = localStorage.getItem(`project_links_${project.id}`);
-      if (savedLinks) {
-        try {
-          const parsed = JSON.parse(savedLinks);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setProjectLinks((prev) => {
-              const map = new Map<string, ProjectLink>();
-              prev.forEach((l) => map.set(l.id, l));
-              parsed.forEach((l) => map.set(l.id, l));
-              return Array.from(map.values());
-            });
-          }
-        } catch {}
-      }
-    }
-
-    if (!USE_MOCK && project.id) {
-      projectWorkflowService.getLinks(project.id).then((links) => {
-        if (isMounted && Array.isArray(links)) {
-          const deliverable = links.find(
-            (l) => (l as any).type === 'DELIVERABLE' || l.label === 'Deliverables Link'
-          );
-          if (deliverable && deliverable.url) {
-            setDeliverablesLinkState(deliverable.url);
-            if (typeof window !== 'undefined') {
-              localStorage.setItem(`project_deliverables_${project.id}`, deliverable.url);
-            }
-          }
-          const additional = links.filter(
-            (l) => (l as any).type !== 'DELIVERABLE' && l.label !== 'Deliverables Link'
-          );
-          setProjectLinks(additional);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(`project_links_${project.id}`, JSON.stringify(additional));
-          }
+    projectWorkflowService
+      .getLinks(project.id)
+      .then((links) => {
+        if (!isMounted || !Array.isArray(links)) return;
+        const deliverable = links.find(
+          (l) => (l as { type?: string }).type === 'DELIVERABLE' || l.label === 'Deliverables Link'
+        );
+        if (deliverable?.url) {
+          setDeliverablesLinkState(deliverable.url);
         }
+        setProjectLinks(
+          links.filter(
+            (l) => (l as { type?: string }).type !== 'DELIVERABLE' && l.label !== 'Deliverables Link'
+          )
+        );
+      })
+      .catch((error) => {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat link proyek.');
       });
-    }
+    return () => {
+      isMounted = false;
+    };
+  }, [project.id]);
+
+  useEffect(() => {
+    let isMounted = true;
+    projectWorkflowService
+      .getTasks(project.id)
+      .then((items) => {
+        if (isMounted) setTasks(items);
+      })
+      .catch((error) => {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat task proyek.');
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [project.id]);
+
+  useEffect(() => {
+    let isMounted = true;
+    projectWorkflowService
+      .getProductionCosts(project.id)
+      .then((items) => {
+        if (isMounted) setCostItems(items);
+      })
+      .catch((error) => {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat production cost.');
+      });
+    projectWorkflowService
+      .getPayments(project.id)
+      .then((items) => {
+        if (isMounted) setPaymentHistory(items);
+      })
+      .catch((error) => {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat riwayat pembayaran.');
+      });
     return () => {
       isMounted = false;
     };
@@ -469,47 +410,18 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     }
     try {
       setIsSubmittingLink(true);
-      let created: ProjectLink;
-      if (!USE_MOCK) {
-        try {
-          created = await projectWorkflowService.createLink(project.id, {
-            label: newLinkLabel.trim() || 'Link',
-            url: cleanUrl,
-            type: 'ADDITIONAL',
-          });
-        } catch {
-          created = {
-            id: `link-${Date.now()}`,
-            projectId: project.id,
-            label: newLinkLabel.trim() || 'Link',
-            url: cleanUrl,
-            type: 'ADDITIONAL',
-            createdAt: new Date().toISOString(),
-          } as ProjectLink;
-        }
-      } else {
-        created = {
-          id: `link-${Date.now()}`,
-          projectId: project.id,
-          label: newLinkLabel.trim() || 'Link',
-          url: cleanUrl,
-          type: 'ADDITIONAL',
-          createdAt: new Date().toISOString(),
-        } as ProjectLink;
-      }
-      setProjectLinks((prev) => {
-        const next = [...prev, created];
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(`project_links_${project.id}`, JSON.stringify(next));
-        }
-        return next;
+      const created = await projectWorkflowService.createLink(project.id, {
+        label: newLinkLabel.trim() || 'Link',
+        url: cleanUrl,
+        type: 'ADDITIONAL',
       });
+      setProjectLinks((prev) => [...prev, created]);
       setNewLinkLabel('');
       setNewLinkUrl('');
       setIsAddLinkOpen(false);
       showToast.success('Link berhasil ditambahkan.');
-    } catch {
-      showToast.error('Gagal menambahkan link.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menambahkan link.');
     } finally {
       setIsSubmittingLink(false);
     }
@@ -524,43 +436,34 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     }
     setIsSavingDeliverables(true);
     try {
-      if (typeof window !== 'undefined') {
-        if (cleanUrl) {
-          localStorage.setItem(`project_deliverables_${project.id}`, cleanUrl);
-        } else {
-          localStorage.removeItem(`project_deliverables_${project.id}`);
-        }
-      }
+      const allLinks = await projectWorkflowService.getLinks(project.id);
+      const existingDeliverable = allLinks.find(
+        (l) => (l as { type?: string }).type === 'DELIVERABLE' || l.label === 'Deliverables Link'
+      );
 
-      if (!USE_MOCK && cleanUrl) {
-        try {
-          const allLinks = await projectWorkflowService.getLinks(project.id);
-          const existingDeliverable = allLinks.find(
-            (l) => (l as any).type === 'DELIVERABLE' || l.label === 'Deliverables Link'
-          );
-          if (existingDeliverable) {
-            await projectWorkflowService.updateLink(project.id, existingDeliverable.id, {
-              url: cleanUrl,
-              label: 'Deliverables Link',
-              type: 'DELIVERABLE',
-            });
-          } else {
-            await projectWorkflowService.createLink(project.id, {
-              label: 'Deliverables Link',
-              url: cleanUrl,
-              type: 'DELIVERABLE',
-            });
-          }
-        } catch {
-          // localStorage has saved it
+      if (cleanUrl) {
+        if (existingDeliverable) {
+          await projectWorkflowService.updateLink(project.id, existingDeliverable.id, {
+            url: cleanUrl,
+            label: 'Deliverables Link',
+            type: 'DELIVERABLE',
+          });
+        } else {
+          await projectWorkflowService.createLink(project.id, {
+            label: 'Deliverables Link',
+            url: cleanUrl,
+            type: 'DELIVERABLE',
+          });
         }
+      } else if (existingDeliverable) {
+        await projectWorkflowService.deleteLink(project.id, existingDeliverable.id);
       }
 
       setDeliverablesLinkState(cleanUrl);
       setIsEditingDeliverables(false);
       showToast.success('Deliverables link berhasil disimpan!');
-    } catch {
-      showToast.error('Gagal menyimpan deliverables link.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menyimpan deliverables link.');
     } finally {
       setIsSavingDeliverables(false);
     }
@@ -568,21 +471,11 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const handleDeleteLink = async (linkId: string) => {
     try {
-      if (!USE_MOCK) {
-        try {
-          await projectWorkflowService.deleteLink(project.id, linkId);
-        } catch {}
-      }
-      setProjectLinks((prev) => {
-        const next = prev.filter((l) => l.id !== linkId);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(`project_links_${project.id}`, JSON.stringify(next));
-        }
-        return next;
-      });
+      await projectWorkflowService.deleteLink(project.id, linkId);
+      setProjectLinks((prev) => prev.filter((l) => l.id !== linkId));
       showToast.success('Link berhasil dihapus.');
-    } catch {
-      showToast.error('Gagal menghapus link.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menghapus link.');
     }
   };
 
@@ -594,21 +487,12 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       return;
     }
     try {
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(`makromedia_project_brief_${project.id}`, newBrief);
-          sessionStorage.setItem(`makromedia_project_${project.id}_tab`, 'task');
-        } catch {
-          // ignore
-        }
-      }
+      await projectService.updateProject(project.id, { generalBrief: newBrief });
       setGeneralBrief(newBrief);
       updateUrlTab('task');
-
-      await projectService.updateProject(project.id, { generalBrief: newBrief });
       showToast.success('General Brief berhasil disimpan.');
-    } catch {
-      showToast.success('General Brief berhasil disimpan secara lokal.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menyimpan General Brief.');
     }
   };
 
@@ -618,24 +502,23 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     if (!task) return;
     const status: ProjectTask['status'] = task.status === 'DONE' ? 'TODO' : 'DONE';
     try {
-      const savedTask = USE_MOCK
-        ? { ...task, status }
-        : await projectWorkflowService.updateTaskProgress(taskId, status === 'DONE' ? 100 : 0);
+      const savedTask = await projectWorkflowService.updateTaskProgress(
+        taskId,
+        status === 'DONE' ? 100 : 0
+      );
       setTasks((prev) => prev.map((item) => (item.id === taskId ? savedTask : item)));
       showToast.info('Status task diperbarui.');
-    } catch {
-      showToast.error('Gagal memperbarui status task.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal memperbarui status task.');
     }
   };
 
   const handleSaveTask = async (taskData: Omit<ProjectTask, 'id'>) => {
     if (!canManageTasks) return;
     try {
-      const savedTask = USE_MOCK
-        ? { ...taskData, id: editingTask?.id ?? `task-${Date.now()}` }
-        : editingTask
-          ? await projectWorkflowService.updateTask(editingTask.id, taskData)
-          : await projectWorkflowService.createTask(project.id, taskData);
+      const savedTask = editingTask
+        ? await projectWorkflowService.updateTask(editingTask.id, taskData)
+        : await projectWorkflowService.createTask(project.id, taskData);
       setTasks((prev) =>
         editingTask
           ? prev.map((task) => (task.id === editingTask.id ? savedTask : task))
@@ -652,26 +535,22 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const handleDeleteTask = async () => {
     if (!deleteTaskId || !canManageTasks) return;
     try {
-      if (!USE_MOCK) await projectWorkflowService.deleteTask(deleteTaskId);
+      await projectWorkflowService.deleteTask(deleteTaskId);
       setTasks((prev) => prev.filter((task) => task.id !== deleteTaskId));
       setDeleteTaskId(null);
       showToast.success('Task berhasil dihapus.');
-    } catch {
-      showToast.error('Gagal menghapus task.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menghapus task.');
     }
   };
 
   const handleAddCostItem = async (newItem: Omit<ProjectCostItem, 'id' | 'projectId'>) => {
     if (!canManageProductionCost) return;
     try {
-      const item = USE_MOCK
-        ? { ...newItem, id: `cost-${Date.now()}`, projectId: project.id }
-        : await projectWorkflowService.createProductionCost(project.id, newItem);
+      const item = await projectWorkflowService.createProductionCost(project.id, newItem);
       setCostItems((prev) => [...prev, item]);
       showToast.success('Item berhasil ditambahkan.');
-      if (!USE_MOCK) {
-        showToast.info('Production cost langsung dikirim ke backend dengan status PENDING.');
-      }
+      showToast.info('Production cost langsung dikirim ke backend dengan status PENDING.');
     } catch (error) {
       showToast.error('Gagal menyimpan production cost.');
       throw error;
@@ -681,9 +560,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const handleUpdateCostItem = async (updated: Omit<ProjectCostItem, 'id' | 'projectId'>) => {
     if (!editingCostItem || !canManageProductionCost) return;
     try {
-      const saved = USE_MOCK
-        ? { ...editingCostItem, ...updated }
-        : await projectWorkflowService.updateProductionCost(editingCostItem.id, updated);
+      const saved = await projectWorkflowService.updateProductionCost(editingCostItem.id, updated);
       setCostItems((prev) =>
         prev.map((item) => (item.id === editingCostItem.id ? saved : item))
       );
@@ -698,12 +575,12 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const handleDeleteCostItem = async () => {
     if (!deleteCostItemId || !canManageProductionCost) return;
     try {
-      if (!USE_MOCK) await projectWorkflowService.deleteProductionCost(deleteCostItemId);
+      await projectWorkflowService.deleteProductionCost(deleteCostItemId);
       setCostItems((prev) => prev.filter((item) => item.id !== deleteCostItemId));
       setDeleteCostItemId(null);
       showToast.success('Item berhasil dihapus.');
-    } catch {
-      showToast.error('Gagal menghapus production cost.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal menghapus production cost.');
     }
   };
 
@@ -823,55 +700,23 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const handleSavePayment = async (item: Omit<PaymentHistoryItem, 'id'>) => {
     if (!canRecordPayment) return;
-    try {
-      if (editingPayment && !USE_MOCK) {
-        showToast.error('Backend belum menyediakan edit pembayaran.');
-        return;
-      }
-      if (!USE_MOCK) {
-        const saved = await projectWorkflowService.createPayment(project.id, item);
-        setPaymentHistory((prev) => [...prev, saved]);
-        showToast.success('Pembayaran berhasil dicatat.');
-        return;
-      }
     if (editingPayment) {
-      setPaymentHistory((prev) =>
-        prev.map((p) => (p.id === editingPayment.id ? { ...p, ...item } : p))
-      );
-      setEditingPayment(null);
-      showToast.success('Pembayaran berhasil diperbarui.');
-    } else {
-      setPaymentHistory((prev) => [...prev, { ...item, id: `pay-${Date.now()}` }]);
-      showToast.success('Pembayaran berhasil dicatat.');
+      showToast.error('Backend belum menyediakan edit pembayaran.');
+      return;
     }
+    try {
+      const saved = await projectWorkflowService.createPayment(project.id, item);
+      setPaymentHistory((prev) => [...prev, saved]);
+      showToast.success('Pembayaran berhasil dicatat.');
     } catch (error) {
-      showToast.error('Gagal mencatat pembayaran.');
+      showToast.error(error instanceof Error ? error.message : 'Gagal mencatat pembayaran.');
       throw error;
     }
   };
 
-  const handleDeletePayment = async () => {
+  const handleDeletePayment = () => {
     if (!deletePaymentId || !canRecordPayment) return;
-    if (!USE_MOCK) {
-      showToast.error('Backend belum menyediakan penghapusan pembayaran.');
-      return;
-    }
-    setPaymentHistory((prev) => prev.filter((p) => p.id !== deletePaymentId));
-    setDeletePaymentId(null);
-    showToast.success('Pembayaran berhasil dihapus.');
-  };
-
-  const handleSubmitCost = () => {
-    if (!USE_MOCK) {
-      showToast.info('Production cost dikirim saat item dibuat.');
-      return;
-    }
-    if (costItems.length === 0) {
-      showToast.error('Belum ada item yang bisa diajukan.');
-      return;
-    }
-    setCostSubmissionStatus('PENDING');
-    showToast.success('Production Cost berhasil diajukan untuk approval Direktur.');
+    showToast.error('Backend belum menyediakan penghapusan pembayaran.');
   };
 
   const contractValue = project.budget || 0;
@@ -1218,9 +1063,6 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         <th className="py-4 px-4 text-center font-bold text-slate-700">Ke Rekening</th>
                         <th className="py-4 px-4 text-center font-bold text-slate-700">Dari Rekening</th>
                         <th className="py-4 px-4 text-center font-bold text-slate-700">Berita</th>
-                        {USE_MOCK && (
-                          <th className="py-4 px-4 text-center font-bold text-slate-700">Action</th>
-                        )}
                       </tr>
                     </thead>
                     <tbody className="text-xs sm:text-sm text-slate-700">
@@ -1234,28 +1076,6 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                           <td className="py-4 px-4 text-slate-700 text-center font-normal">{pay.toAccount}</td>
                           <td className="py-4 px-4 text-slate-700 text-center font-normal">{pay.fromAccount}</td>
                           <td className="py-4 px-4 text-slate-700 text-center max-w-xs truncate font-normal">{pay.notes}</td>
-                          {USE_MOCK && (
-                            <td className="py-4 px-4 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setDeletePaymentId(pay.id)}
-                                  className="p-1 rounded-lg text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                                  title="Hapus Pembayaran"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingPayment(pay)}
-                                  className="p-1 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors cursor-pointer"
-                                  title="Edit Pembayaran"
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -1301,26 +1121,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                     <h3 className="text-sm sm:text-base font-bold text-primary">
                       Production Cost
                     </h3>
-                    {costSubmissionStatus === 'PENDING' && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold border border-amber-200">
-                        MENUNGGU APPROVAL
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {USE_MOCK && costItems.length > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="border-accent text-accent hover:bg-orange-50"
-                        leftIcon={<Upload className="w-3.5 h-3.5" />}
-                        onClick={handleSubmitCost}
-                        disabled={costSubmissionStatus === 'PENDING' || costItems.length === 0}
-                      >
-                        Ajukan Cost
-                      </Button>
-                    )}
                     {canManageProductionCost && (
                       <Button
                         variant="primary"
@@ -1392,28 +1195,15 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
                   {canManageProductionCost && (
                     <div className="flex items-center gap-2">
-                      {USE_MOCK ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-accent text-accent hover:bg-orange-50"
-                          leftIcon={<Upload className="w-3.5 h-3.5" />}
-                          onClick={handleSubmitCost}
-                          disabled={costSubmissionStatus === 'PENDING' || quotationItems.length === 0}
-                        >
-                          Ajukan Cost
-                        </Button>
-                      ) : (
-                        <Button
-                          variant={quotationPersisted ? 'outline' : 'primary'}
-                          size="sm"
-                          leftIcon={<Upload className="w-3.5 h-3.5" />}
-                          onClick={handleCreateQuotation}
-                          disabled={quotationItems.length === 0 || isUpdatingQuotation}
-                        >
-                          {quotationPersisted ? 'Perbarui Quotation' : 'Buat Quotation'}
-                        </Button>
-                      )}
+                      <Button
+                        variant={quotationPersisted ? 'outline' : 'primary'}
+                        size="sm"
+                        leftIcon={<Upload className="w-3.5 h-3.5" />}
+                        onClick={handleCreateQuotation}
+                        disabled={quotationItems.length === 0 || isUpdatingQuotation}
+                      >
+                        {quotationPersisted ? 'Perbarui Quotation' : 'Buat Quotation'}
+                      </Button>
                       <Button
                         variant="primary"
                         size="sm"
@@ -1580,18 +1370,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         Import From Quotation
                       </Button>
                     )}
-                    {USE_MOCK ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="border-accent text-accent hover:bg-orange-50"
-                        leftIcon={<Upload className="w-3.5 h-3.5" />}
-                        onClick={handleSubmitCost}
-                        disabled={costSubmissionStatus === 'PENDING' || invoiceItems.length === 0}
-                      >
-                        Ajukan Cost
-                      </Button>
-                    ) : canCreateInvoice ? (
+                    {canCreateInvoice && (
                       <Button
                         variant={invoicePersisted ? 'outline' : 'primary'}
                         size="sm"
@@ -1601,7 +1380,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       >
                         {invoicePersisted ? 'Perbarui Invoice' : 'Buat Invoice'}
                       </Button>
-                    ) : null}
+                    )}
                     {canCreateInvoice && (
                       <Button
                         variant="primary"
@@ -1792,27 +1571,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                 <h3 className="text-sm sm:text-base font-bold text-primary">
                   Production Cost
                 </h3>
-                {costSubmissionStatus === 'PENDING' && (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold border border-amber-200">
-                    MENUNGGU APPROVAL
-                  </span>
-                )}
               </div>
 
               {canManageProductionCost && (
                 <div className="flex items-center gap-2">
-                  {costItems.length > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-accent text-accent hover:bg-orange-50"
-                      leftIcon={<Upload className="w-3.5 h-3.5" />}
-                      onClick={handleSubmitCost}
-                      disabled={costSubmissionStatus === 'PENDING' || costItems.length === 0}
-                    >
-                      Ajukan Cost
-                    </Button>
-                  )}
                   <Button
                     variant="primary"
                     size="sm"

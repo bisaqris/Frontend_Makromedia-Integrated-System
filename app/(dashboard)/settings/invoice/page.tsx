@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import RoleGuard from '@/components/auth/RoleGuard';
-import { invoiceSettingService, DEFAULT_INVOICE_SETTING, cleanSignerName } from '@/lib/services/invoiceSettingService';
+import { useAuth } from '@/context/AuthContext';
+import { invoiceSettingService, EMPTY_INVOICE_SETTING, cleanSignerName } from '@/lib/services/invoiceSettingService';
+import { getApiErrorMessage } from '@/lib/utils';
 import { InvoiceSetting, InvoiceBankAccount } from '@/types/invoice-setting';
 import { userService } from '@/lib/services/userService';
 import { User } from '@/types/user';
@@ -52,6 +54,9 @@ const formatRoleTitle = (role?: string) => {
 };
 
 function InvoiceSettingContent() {
+  const { role } = useAuth();
+  const canManageSigner = role === 'DIREKTUR';
+
   const [setting, setSetting] = useState<InvoiceSetting>(() => {
     const s = invoiceSettingService.getSetting();
     const clean = cleanSignerName(s.signerName);
@@ -75,25 +80,31 @@ function InvoiceSettingContent() {
   const [newTermInput, setNewTermInput] = useState('');
 
   useEffect(() => {
-    // Hydrate latest invoice setting from localStorage on client mount
-    const saved = invoiceSettingService.getSetting();
-    setSetting({
-      ...saved,
-      signerName: cleanSignerName(saved.signerName),
-    });
-
     let isMounted = true;
+
     invoiceSettingService
       .fetchFromBackend()
       .then((fresh) => {
-        if (isMounted && fresh) {
+        if (isMounted) {
           setSetting({
             ...fresh,
             signerName: cleanSignerName(fresh.signerName),
           });
         }
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        showToast.error(getApiErrorMessage(err, 'Gagal memuat pengaturan invoice dari backend.'));
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!canManageSigner) return;
+
+    let isMounted = true;
 
     userService
       .getUsers()
@@ -102,29 +113,17 @@ function InvoiceSettingContent() {
           setUserList(users);
         }
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        showToast.error(getApiErrorMessage(err, 'Gagal memuat daftar pengguna.'));
+      })
       .finally(() => {
         if (isMounted) setIsLoadingUsers(false);
       });
 
-    const handleSettingUpdate = () => {
-      const latest = invoiceSettingService.getSetting();
-      if (isMounted) {
-        setSetting({
-          ...latest,
-          signerName: cleanSignerName(latest.signerName),
-        });
-      }
-    };
-    window.addEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-    window.addEventListener('storage', handleSettingUpdate);
-
     return () => {
       isMounted = false;
-      window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-      window.removeEventListener('storage', handleSettingUpdate);
     };
-  }, []);
+  }, [canManageSigner]);
 
   const handlePphPercentChange = (val: number) => {
     const clamped = Math.min(100, Math.max(0, val));
@@ -364,9 +363,9 @@ function InvoiceSettingContent() {
     showToast.success('Rekening bank berhasil dihapus.');
   };
 
-  const handleResetToDefault = () => {
-    setSetting({ ...DEFAULT_INVOICE_SETTING });
-    showToast.info('Pengaturan dikembalikan ke default.');
+  const handleResetToEmpty = () => {
+    setSetting({ ...EMPTY_INVOICE_SETTING, termsOfCondition: [], bankAccounts: [] });
+    showToast.info('Pengaturan dikosongkan.');
   };
 
   const handleSaveAll = async () => {
@@ -379,8 +378,8 @@ function InvoiceSettingContent() {
       setSetting(cleaned);
       await invoiceSettingService.saveSetting(cleaned);
       showToast.success('Pengaturan Invoice & Quotation berhasil disimpan.');
-    } catch {
-      showToast.error('Gagal menyimpan pengaturan.');
+    } catch (err: unknown) {
+      showToast.error(getApiErrorMessage(err, 'Gagal menyimpan pengaturan.'));
     } finally {
       setIsSaving(false);
     }
@@ -406,10 +405,10 @@ function InvoiceSettingContent() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleResetToDefault}
+            onClick={handleResetToEmpty}
             leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
           >
-            Reset Default
+            Reset
           </Button>
           <Button
             type="button"
@@ -428,7 +427,7 @@ function InvoiceSettingContent() {
       <div className="flex items-start sm:items-center gap-3 px-4 py-3 bg-blue-50/70 border border-blue-200/60 rounded-xl text-xs text-blue-800">
         <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
         <p className="leading-relaxed">
-          <strong className="font-semibold text-blue-900">Perhatian:</strong> Apabila ada perubahan pada tarif PPh, penanggung jawab, rekening bank, atau syarat & ketentuan, pastikan untuk menekan tombol <strong className="font-semibold text-blue-900">&quot;Simpan Pengaturan&quot;</strong> di pojok kanan atas agar perubahan tersimpan permanen ke server dan otomatis tersinkronisasi ke seluruh dokumen Invoice & Quotation.
+          <strong className="font-semibold text-blue-900">Perhatian:</strong> Apabila ada perubahan pada tarif PPh, penanggung jawab, rekening bank, atau syarat & ketentuan, pastikan untuk menekan tombol <strong className="font-semibold text-blue-900">&quot;Simpan Pengaturan&quot;</strong> di pojok kanan atas agar perubahan tersimpan permanen ke server dan otomatis tersinkronisasi ke seluruh dokumen Invoice & Quotation. Role FINANCE dapat melihat pengaturan ini, tetapi hanya DIREKTUR yang dapat menyimpan perubahan ke server.
         </p>
       </div>
 
@@ -488,33 +487,38 @@ function InvoiceSettingContent() {
             </div>
 
             <div className="space-y-4">
-              {/* Fetch User Option */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Pilih dari Data Pengguna / Karyawan (Auto-fetch)
-                </label>
-                <select
-                  value={setting.signerUserId || ''}
-                  onChange={(e) => handleSelectUser(e.target.value)}
-                  disabled={isLoadingUsers}
-                  className="w-full text-xs h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-primary transition-colors cursor-pointer"
-                >
-                  <option value="">-- Pilih Pejabat Berwenang (Direktur, Finance, Sales) --</option>
-                  {userList
-                    .filter((user) => ALLOWED_SIGNER_ROLES.includes(user.role))
-                    .map((user) => {
-                      const cleanName = user.name.replace(/\s*\([^)]*\)/g, '').trim();
-                      return (
-                        <option key={user.id} value={user.id}>
-                          {cleanName} - {formatRoleTitle(user.role)}
-                        </option>
-                      );
-                    })}
-                </select>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Hanya role Direktur, Finance, dan Sales yang berwenang menandatangani Invoice &amp; Quotation.
+              {canManageSigner ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Pilih dari Data Pengguna / Karyawan (Auto-fetch)
+                  </label>
+                  <select
+                    value={setting.signerUserId || ''}
+                    onChange={(e) => handleSelectUser(e.target.value)}
+                    disabled={isLoadingUsers}
+                    className="w-full text-xs h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-primary transition-colors cursor-pointer"
+                  >
+                    <option value="">-- Pilih Pejabat Berwenang (Direktur, Finance, Sales) --</option>
+                    {userList
+                      .filter((user) => ALLOWED_SIGNER_ROLES.includes(user.role))
+                      .map((user) => {
+                        const cleanName = user.name.replace(/\s*\([^)]*\)/g, '').trim();
+                        return (
+                          <option key={user.id} value={user.id}>
+                            {cleanName} - {formatRoleTitle(user.role)}
+                          </option>
+                        );
+                      })}
+                  </select>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Hanya role Direktur, Finance, dan Sales yang berwenang menandatangani Invoice &amp; Quotation.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  Pilihan penandatangan hanya tersedia untuk DIREKTUR.
                 </p>
-              </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>

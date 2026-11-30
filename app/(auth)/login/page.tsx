@@ -48,6 +48,16 @@ function LoginFormContent() {
       const user = response.data.user;
 
       login(token, user, refreshToken);
+
+      const mustChangePassword = Boolean(
+        response.data.mustChangePassword ?? user?.mustChangePassword
+      );
+      if (mustChangePassword) {
+        showToast.info('Password sementara harus diganti sebelum melanjutkan.');
+        router.push('/profile?forcePasswordChange=1');
+        return;
+      }
+
       showToast.success(`Selamat datang kembali, ${user.name || 'User'}!`);
       router.push(redirectPath);
     } catch {

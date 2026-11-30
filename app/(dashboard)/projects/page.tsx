@@ -74,6 +74,8 @@ export default function ListProjectPage() {
   ]);
 
   useEffect(() => {
+    if (!isFinancialRole) return;
+
     let isMounted = true;
 
     userService
@@ -92,7 +94,7 @@ export default function ListProjectPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isFinancialRole]);
 
   const fetchProjects = useCallback(() => {
     projectService.getProjects({

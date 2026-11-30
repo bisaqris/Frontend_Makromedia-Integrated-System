@@ -6,7 +6,7 @@ import { Search, Plus, Eye, Pencil, Trash2, ChevronDown, ArrowLeft, ArrowRight }
 import Button from '@/components/ui/Button';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService } from '@/lib/services/clientService';
 import { ClientCompany } from '@/types/client';
 import ErrorState from '@/components/shared/ErrorState';
 
@@ -24,7 +24,7 @@ export default function ListClientCompanyPage() {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const loadData = useCallback(() => {
-    clientService.getCompanies()
+    companyClientService.getCompanies()
       .then((companies) => {
         setData(companies);
         setLoadError(false);
@@ -76,7 +76,7 @@ export default function ListClientCompanyPage() {
     if (!companyToDelete) return;
     setIsDeleting(true);
     try {
-      await clientService.deleteCompany(companyToDelete.id);
+      await companyClientService.delete(companyToDelete.id);
       showToast.success(`Company Client "${companyToDelete.name}" berhasil dihapus.`);
       setCompanyToDelete(null);
       await loadData();

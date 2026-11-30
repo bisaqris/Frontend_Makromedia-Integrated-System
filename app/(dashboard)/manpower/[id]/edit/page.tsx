@@ -9,8 +9,9 @@ import { showToast } from '@/components/ui/Toast';
 import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
 import { skillService } from '@/lib/services/skillService';
-import { EmploymentStatus, Gender } from '@/types/manpower';
-
+import { userService } from '@/lib/services/userService';
+import { EmploymentStatus, Gender, Position } from '@/types/manpower';
+import { Role } from '@/types/user';
 export default function EditManpowerPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const resolvedParams = use(params);
@@ -19,8 +20,10 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
   const [submitting, setSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
+  const [positionsList, setPositionsList] = useState<Position[]>([]);
   const [positionOptions, setPositionOptions] = useState<string[]>([]);
   const [skillOptions, setSkillOptions] = useState<string[]>([]);
+  const [userId, setUserId] = useState<string>('');
 
   // Multi-select skill states (matching Profile page)
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
@@ -31,6 +34,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
   const [formData, setFormData] = useState({
     name: '',
     dateOfBirth: '',
+    joinDate: '',
     phoneNumber: '',
     email: '',
     gender: 'Male',
@@ -40,6 +44,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
     village: '',
     detailAddress: '',
     employmentStatus: '',
+    role: 'PRODUKSI' as Role,
     position: '',
     bankAccount: '',
     accountNumber: '',
@@ -62,6 +67,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
         if (!isMounted) return;
 
         const posNames = positions.map((p) => p.name);
+        setPositionsList(positions);
         setPositionOptions(posNames);
         const activeSkillNames = new Set(skills.map((s) => s.name));
         const validSkills = (record?.skills || []).filter((sk) => activeSkillNames.has(sk));
@@ -75,6 +81,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
         setFormData({
           name: record.fullName,
           dateOfBirth: record.dateOfBirth || '',
+          joinDate: record.joinDate || '',
           phoneNumber: record.phoneNumber || '',
           email: record.email || '',
           gender: record.gender || 'Male',
@@ -84,14 +91,22 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
           village: record.village || '',
           detailAddress: record.detailAddress || '',
           employmentStatus: record.employmentStatus || 'Fulltime',
+          role: (record.role as Role) || 'PRODUKSI',
           position: posNames.includes(record.position || '') ? (record.position || '') : '',
           bankAccount: record.bankName || '',
           accountNumber: record.accountNumber || '',
           accountHolder: record.accountHolder || '',
         });
+        setUserId(record.userId || '');
         setSelectedSkills(validSkills);
-      } catch {
-        if (isMounted) setNotFound(true);
+      } catch (err: unknown) {
+        if (isMounted) {
+          const msg =
+            (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+            (err instanceof Error ? err.message : 'Gagal memuat data karyawan.');
+          showToast.error(msg);
+          setNotFound(true);
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -189,6 +204,10 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
       errs.position = 'Posisi jabatan wajib dipilih.';
     }
 
+    if (!formData.role) {
+      errs.role = 'Role akun wajib dipilih.';
+    }
+
     if (formData.bankAccount.trim() && !formData.accountNumber.trim()) {
       errs.accountNumber = 'Nomor rekening wajib diisi jika nama bank diisi.';
     }
@@ -210,14 +229,18 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
     try {
       setSubmitting(true);
 
-      await manpowerService.update(resolvedParams.id, {
+      const positionId = positionsList.find((p) => p.name === formData.position)?.id;
+      const updated = await manpowerService.update(resolvedParams.id, {
         fullName: formData.name.trim(),
         gender: formData.gender as Gender,
         dateOfBirth: formData.dateOfBirth,
+        joinDate: formData.joinDate,
         email: formData.email.trim(),
         phoneNumber: formData.phoneNumber.trim(),
         position: formData.position,
+        positionId,
         employmentStatus: formData.employmentStatus as EmploymentStatus,
+        role: formData.role as Role,
         skills: selectedSkills,
         province: formData.province,
         city: formData.city,
@@ -229,10 +252,19 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
         accountHolder: formData.accountHolder,
       });
 
+      // Role tersimpan di data manpower sekaligus akun user terkait.
+      const linkedUserId = userId || updated.userId;
+      if (linkedUserId) {
+        await userService.updateAccountRole(linkedUserId, formData.role as Role);
+      }
+
       showToast.success('Data karyawan berhasil diperbarui.');
       router.push(`/manpower/${resolvedParams.id}`);
-    } catch {
-      showToast.error('Gagal memperbarui data karyawan.');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Gagal memperbarui data karyawan.');
+      showToast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -488,6 +520,26 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
                 ))}
               </select>
               {formErrors.position && <p className="mt-1 text-xs text-red-500 font-medium">{formErrors.position}</p>}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Role Akun</label>
+              <select
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none bg-white transition-colors ${
+                  formErrors.role ? 'border-red-500' : 'border-slate-200 focus:border-primary'
+                }`}
+              >
+                <option value="">Pilih Role</option>
+                <option value="SALES">Sales</option>
+                <option value="FINANCE">Finance</option>
+                <option value="PROJECT_MANAGER">Project Manager</option>
+                <option value="PRODUKSI">Production Team</option>
+              </select>
+              {formErrors.role && <p className="mt-1 text-xs text-red-500 font-medium">{formErrors.role}</p>}
+              <p className="mt-1 text-[11px] text-slate-500">Perubahan role disimpan pada data karyawan dan akun terkait.</p>
             </div>
 
             <div>

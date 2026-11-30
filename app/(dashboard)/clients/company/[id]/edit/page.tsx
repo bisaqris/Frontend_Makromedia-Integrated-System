@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import AddressRegionFields from '@/components/shared/AddressRegionFields';
 import CountrySelect from '@/components/shared/CountrySelect';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService } from '@/lib/services/clientService';
 
 export default function EditCompanyClientPage({
   params,
@@ -36,7 +36,7 @@ export default function EditCompanyClientPage({
     async function loadData() {
       try {
         setLoading(true);
-        const record = await clientService.getCompanyById(resolvedParams.id);
+        const record = await companyClientService.getById(resolvedParams.id);
         if (!isMounted) return;
         if (record) {
           setFormData({
@@ -52,8 +52,8 @@ export default function EditCompanyClientPage({
             companyAddress: record.address || '',
           });
         }
-      } catch {
-        showToast.error('Gagal memuat data company client.');
+      } catch (error) {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat data company client.');
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -142,7 +142,7 @@ export default function EditCompanyClientPage({
 
     setIsSubmitting(true);
     try {
-      await clientService.updateCompany(resolvedParams.id, {
+      await companyClientService.update(resolvedParams.id, {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         email: formData.email.trim(),
@@ -157,8 +157,8 @@ export default function EditCompanyClientPage({
 
       showToast.success(`Data Company "${formData.name.trim()}" berhasil diperbarui!`);
       router.push(`/clients/company/${resolvedParams.id}`);
-    } catch {
-      showToast.error('Gagal memperbarui Company Client.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal memperbarui Company Client.');
     } finally {
       setIsSubmitting(false);
     }

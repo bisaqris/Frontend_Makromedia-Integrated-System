@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter, usePathname } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { User as UserIcon, LogOut, ChevronDown, Menu } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePageTitle } from '@/context/PageTitleContext';
@@ -32,31 +32,15 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
 };
 
 export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar }) => {
-  const router = useRouter();
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { customTitle, customSubtitle } = usePageTitle();
   const { toggleSidebar } = useSidebar(); // 2. Ambil fungsi toggleSidebar dari context
   
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [avatar, setAvatar] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const updateAvatar = () => {
-      const stored = typeof window !== 'undefined' ? localStorage.getItem('makromedia_user_avatar') : null;
-      setAvatar(user?.avatarUrl || stored || null);
-    };
-    updateAvatar();
-    window.addEventListener('storage', updateAvatar);
-    window.addEventListener('makromedia:avatar-updated', updateAvatar);
-    return () => {
-      window.removeEventListener('storage', updateAvatar);
-      window.removeEventListener('makromedia:avatar-updated', updateAvatar);
-    };
-  }, [user?.avatarUrl]);
-
-  const currentAvatar = user?.avatarUrl || avatar;
+  const currentAvatar = user?.avatarUrl;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

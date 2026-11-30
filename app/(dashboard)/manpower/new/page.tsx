@@ -5,17 +5,20 @@ import { useRouter } from 'next/navigation';
 import { Search, Check, ChevronDown, X } from 'lucide-react';
 import AddressRegionFields from '@/components/shared/AddressRegionFields';
 import DatePickerInput from '@/components/ui/DatePickerInput';
+import Modal from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
 import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
 import { skillService } from '@/lib/services/skillService';
-import { EmploymentStatus, Gender } from '@/types/manpower';
+import { EmploymentStatus, Gender, Position } from '@/types/manpower';
+import { Role } from '@/types/user';
 
 export default function AddManpowerPage() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-
+  const [accountModal, setAccountModal] = useState<{ email: string; password: string } | null>(null);
+  const [positionsList, setPositionsList] = useState<Position[]>([]);
   const [positionOptions, setPositionOptions] = useState<string[]>([]);
   const [skillOptions, setSkillOptions] = useState<string[]>([]);
 
@@ -28,6 +31,7 @@ export default function AddManpowerPage() {
   const [formData, setFormData] = useState({
     name: '',
     dateOfBirth: '',
+    joinDate: new Date().toISOString().slice(0, 10),
     phoneNumber: '',
     email: '',
     gender: 'Male',
@@ -37,6 +41,7 @@ export default function AddManpowerPage() {
     village: '',
     detailAddress: '',
     employmentStatus: 'Fulltime',
+    role: 'PRODUKSI' as Role,
     position: '',
     bankAccount: '',
     accountNumber: '',
@@ -52,6 +57,7 @@ export default function AddManpowerPage() {
         skillService.getActive(),
       ]);
       if (!isMounted) return;
+      setPositionsList(positions);
       setPositionOptions(positions.map((p) => p.name));
       setSkillOptions(skills.map((s) => s.name));
     };
@@ -150,6 +156,10 @@ export default function AddManpowerPage() {
       errs.position = 'Posisi jabatan wajib dipilih.';
     }
 
+    if (!formData.role) {
+      errs.role = 'Role akun wajib dipilih.';
+    }
+
     if (formData.bankAccount.trim() && !formData.accountNumber.trim()) {
       errs.accountNumber = 'Nomor rekening wajib diisi jika nama bank diisi.';
     }
@@ -171,13 +181,17 @@ export default function AddManpowerPage() {
     try {
       setSubmitting(true);
 
-      await manpowerService.create({
+      const positionId = positionsList.find((p) => p.name === formData.position)?.id;
+      const created = await manpowerService.create({
         fullName: formData.name.trim(),
         gender: formData.gender as Gender,
         dateOfBirth: formData.dateOfBirth,
+        joinDate: formData.joinDate,
         email: formData.email.trim(),
         phoneNumber: formData.phoneNumber.trim(),
         position: formData.position,
+        positionId,
+        role: formData.role as Role,
         employmentStatus: formData.employmentStatus as EmploymentStatus,
         skills: selectedSkills,
         province: formData.province,
@@ -191,11 +205,20 @@ export default function AddManpowerPage() {
       });
 
       showToast.success('Data karyawan berhasil ditambahkan.');
+      if (created.generatedPassword) {
+        setAccountModal({
+          email: created.email || formData.email.trim(),
+          password: created.generatedPassword,
+        });
+        // tunggu user menyalin password dari modal sebelum redirect
+        return;
+      }
+      showToast.warning('Password akun tidak dikembalikan backend; periksa data akun karyawan.');
       router.push('/manpower');
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Gagal menyimpan data karyawan.';
+        (err instanceof Error ? err.message : 'Gagal menyimpan data karyawan.');
       showToast.error(msg);
     } finally {
       setSubmitting(false);
@@ -237,6 +260,16 @@ export default function AddManpowerPage() {
                 value={formData.dateOfBirth}
                 onChange={handleChange}
                 placeholder="Pilih tanggal lahir..."
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Join Date</label>
+              <DatePickerInput
+                name="joinDate"
+                value={formData.joinDate}
+                onChange={handleChange}
+                placeholder="Pilih tanggal join..."
               />
             </div>
 
@@ -442,6 +475,25 @@ export default function AddManpowerPage() {
             </div>
 
             <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Role Akun</label>
+              <select
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none bg-white transition-colors ${
+                  formErrors.role ? 'border-red-500' : 'border-slate-200 focus:border-primary'
+                }`}
+              >
+                <option value="">Pilih Role</option>
+                <option value="SALES">Sales</option>
+                <option value="FINANCE">Finance</option>
+                <option value="PROJECT_MANAGER">Project Manager</option>
+                <option value="PRODUKSI">Production Team</option>
+              </select>
+              {formErrors.role && <p className="mt-1 text-xs text-red-500 font-medium">{formErrors.role}</p>}
+            </div>
+
+            <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Bank Name</label>
               <input
                 type="text"
@@ -503,6 +555,42 @@ export default function AddManpowerPage() {
           </button>
         </div>
       </form>
+
+      <Modal
+        isOpen={!!accountModal}
+        onClose={() => {
+          setAccountModal(null);
+          router.push('/manpower');
+        }}
+        title="Akun Login Karyawan Berhasil Dibuat"
+        description="Bagikan email dan password berikut ke karyawan. Password hanya ditampilkan sekali."
+        maxWidth="md"
+      >
+        <div className="space-y-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-500 mb-1">Email</p>
+            <p className="text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">{accountModal?.email}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500 mb-1">Password</p>
+            <p className="text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">{accountModal?.password}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              if (accountModal?.password) {
+                navigator.clipboard?.writeText(accountModal.password);
+                showToast.success('Password disalin ke clipboard.');
+              }
+            }}
+            className="px-4 py-2 bg-primary text-white rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
+          >
+            Salin Password
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }

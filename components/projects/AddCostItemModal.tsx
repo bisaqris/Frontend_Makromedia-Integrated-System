@@ -8,6 +8,7 @@ import Button from '@/components/ui/Button';
 import { ProjectCostItem } from '@/types/project';
 import { formatNominal } from '@/lib/utils';
 import { costCategoryService } from '@/lib/services/costCategoryService';
+import { showToast } from '@/components/ui/Toast';
 
 interface AddCostItemModalProps {
   isOpen: boolean;
@@ -30,10 +31,10 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
       costCategoryService
         .getActiveNames()
         .then((names) => {
-          setMasterCategories(names ?? []);
+          setMasterCategories(names);
         })
-        .catch(() => {
-          setMasterCategories([]);
+        .catch((error) => {
+          showToast.error(error instanceof Error ? error.message : 'Gagal memuat kategori biaya.');
         });
     }
   }, [isOpen]);
@@ -90,13 +91,6 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
     }
   }
 
-  // Once categories load, if creating a new item and category is empty, default to the first available category if exists
-  useEffect(() => {
-    if (isOpen && !editItem && !category && availableCategories.length > 0) {
-      setCategory(availableCategories[0]);
-    }
-  }, [isOpen, editItem, category, availableCategories]);
-
   const categoryOptions = useMemo(
     () => availableCategories.map((c) => ({ value: c, label: c })),
     [availableCategories]
@@ -107,8 +101,10 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
   const formatRupiah = (val: number) =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
 
+  const selectedCategory = category || (editItem ? '' : availableCategories[0] ?? '');
+
   const handleSubmit = async () => {
-    const finalCategory = category.trim();
+    const finalCategory = selectedCategory.trim();
     const newErrors: Record<string, string> = {};
 
     if (!finalCategory) {
@@ -154,7 +150,7 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
       <div className="space-y-4">
         <Select
           label="Kategori"
-          value={category}
+          value={selectedCategory}
           onChange={(e) => {
             setCategory(e.target.value);
             setErrors((prev) => ({ ...prev, category: '' }));

@@ -3,8 +3,9 @@
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pencil } from 'lucide-react';
-import { clientService } from '@/lib/services/clientService';
+import { picClientService } from '@/lib/services/clientService';
 import { ClientPIC } from '@/types/client';
+import { showToast } from '@/components/ui/Toast';
 
 export default function DetailPICClientPage({
   params,
@@ -21,10 +22,10 @@ export default function DetailPICClientPage({
     async function loadData() {
       try {
         setLoading(true);
-        const res = await clientService.getPICById(resolvedParams.id);
+        const res = await picClientService.getById(resolvedParams.id);
         if (isMounted) setData(res);
-      } catch {
-        if (isMounted) setData(null);
+      } catch (error) {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat PIC Client.');
       } finally {
         if (isMounted) setLoading(false);
       }

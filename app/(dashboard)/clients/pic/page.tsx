@@ -6,7 +6,7 @@ import { Search, Plus, Eye, Pencil, Trash2, ChevronDown, ArrowLeft, ArrowRight }
 import Button from '@/components/ui/Button';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { ClientCompany, ClientPIC } from '@/types/client';
 import ErrorState from '@/components/shared/ErrorState';
 import Combobox, { ComboboxOption } from '@/components/ui/Combobox';
@@ -27,8 +27,8 @@ export default function DataPicClientPage() {
 
   const loadData = useCallback(() => {
     Promise.all([
-      clientService.getPICs(),
-      clientService.getCompanies().catch(() => []),
+      picClientService.getPICs(),
+      companyClientService.getCompanies(),
     ])
       .then(([picData, companyData]) => {
         setData(picData);
@@ -91,7 +91,7 @@ export default function DataPicClientPage() {
     if (!picToDelete) return;
     setIsDeleting(true);
     try {
-      await clientService.deletePIC(picToDelete.id);
+      await picClientService.delete(picToDelete.id);
       showToast.success(`PIC Client "${picToDelete.name}" berhasil dihapus.`);
       setPicToDelete(null);
       await loadData();

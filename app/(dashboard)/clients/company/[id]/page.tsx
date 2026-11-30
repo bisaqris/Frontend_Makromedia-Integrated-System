@@ -3,8 +3,9 @@
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pencil, Users } from 'lucide-react';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService } from '@/lib/services/clientService';
 import { ClientCompany } from '@/types/client';
+import { showToast } from '@/components/ui/Toast';
 
 export default function DetailCompanyClientPage({
   params,
@@ -21,10 +22,11 @@ export default function DetailCompanyClientPage({
     async function loadData() {
       try {
         setLoading(true);
-        const res = await clientService.getCompanyById(resolvedParams.id);
+        const res = await companyClientService.getById(resolvedParams.id);
         if (isMounted) setData(res);
-      } catch {
-        if (isMounted) setData(null);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Gagal memuat klien';
+        showToast.error(message);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -35,154 +37,58 @@ export default function DetailCompanyClientPage({
     };
   }, [resolvedParams.id]);
 
-  if (loading) {
-    return (
-      <div className="max-w-5xl mx-auto p-6 text-center text-slate-500 py-16">
-        Loading data company client...
-      </div>
-    );
-  }
+  if (loading) return <div className="p-8 text-center text-slate-500">Memuat detail klien...</div>;
 
-  if (!data) {
-    return (
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Detail Company Client</h1>
-          <p className="text-sm text-gray-400">Detail Company Client Information</p>
-        </div>
-        <div className="bg-white border border-gray-100 rounded-2xl p-8 shadow-sm text-center text-slate-500">
-          Data Company Client dengan ID &quot;{resolvedParams.id}&quot; tidak ditemukan.
-        </div>
-        <button
-          type="button"
-          onClick={() => router.push('/clients/company')}
-          className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-xs sm:text-sm font-semibold transition cursor-pointer"
-        >
-          Kembali ke Daftar
-        </button>
-      </div>
-    );
-  }
+  const client: ClientCompany | null = data;
+
+  if (!client) return <div className="p-8 text-center text-rose-500">Data klien tidak ditemukan.</div>;
 
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-gray-900">Detail Company Client</h1>
-        <p className="text-sm text-gray-400">Detail Company Client Information</p>
-      </div>
-
-      {/* Main Card Information */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-        <h2 className="text-base font-bold text-blue-600">Company Information</h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="md:col-span-2">
-            <p className="text-xs text-gray-400 font-medium">Company Name</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.name}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">Phone Number</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.phone || '-'}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">Company Email</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.email || '-'}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">Country</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.country || 'Indonesia'}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">
-              {!data.country || data.country === 'Indonesia' ? 'Province' : 'State / Province'}
-            </p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.province || '-'}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">City</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.city || '-'}</p>
-          </div>
-
-          {(!data.country || data.country === 'Indonesia' || (data.subdistrict && data.subdistrict !== '-')) && (
-            <div>
-              <p className="text-xs text-gray-400 font-medium">Subdistrict</p>
-              <p className="text-sm font-semibold text-gray-900 mt-1">{data.subdistrict || '-'}</p>
-            </div>
-          )}
-
-          {(!data.country || data.country === 'Indonesia' || (data.village && data.village !== '-')) && (
-            <div>
-              <p className="text-xs text-gray-400 font-medium">Village</p>
-              <p className="text-sm font-semibold text-gray-900 mt-1">{data.village || '-'}</p>
-            </div>
-          )}
-
-          <div>
-            <p className="text-xs text-gray-400 font-medium">Postal Code</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.postalCode || '-'}</p>
-          </div>
-
-          <div className="md:col-span-2">
-            <p className="text-xs text-gray-400 font-medium">Company Address</p>
-            <p className="text-sm font-semibold text-gray-900 mt-1">{data.address || '-'}</p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">{client.name}</h1>
+          <p className="text-sm text-slate-500 mt-1">Detail klien perusahaan</p>
         </div>
+        <button onClick={() => router.push(`/clients/company/${client.id}/edit`)} className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 inline-flex items-center gap-2">
+          <Pencil size={16}/> Edit Klien
+        </button>
       </div>
-
-      {/* Associated PIC Clients */}
-      {data.pics && data.pics.length > 0 && (
-        <div className="bg-white border border-gray-100 rounded-2xl p-6 sm:p-8 shadow-sm space-y-4">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-blue-600" />
-            <h2 className="text-base font-bold text-blue-600">
-              PIC Clients ({data.pics.length})
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {data.pics.map((pic) => (
-              <div
-                key={pic.id}
-                className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/60 flex flex-col justify-between"
-              >
-                <div>
-                  <p className="font-semibold text-xs sm:text-sm text-slate-800">{pic.name}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{pic.position || 'PIC'}</p>
-                </div>
-                <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs text-slate-600">
-                  <span>{pic.phone || '-'}</span>
-                  <span>{pic.email || '-'}</span>
-                </div>
+      <div className="bg-white rounded-2xl border border-slate-200 p-6">
+        <h2 className="text-sm font-bold text-slate-900 mb-4">Informasi Perusahaan</h2>
+        <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+          <Info label="Nama Perusahaan" value={client.name}/>
+          <Info label="Email" value={client.email || '-'}/>
+          <Info label="No. Telepon" value={client.phone || '-'}/>
+          <Info label="NPWP" value={client.npwp || '-'}/>
+          <Info label="Contact Person" value={client.pics?.[0]?.name || '-'}/>
+          <div className="md:col-span-2"><Info label="Alamat" value={client.address || '-'}/></div>
+        </dl>
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-200 p-6">
+        <div className="flex items-center gap-2 mb-4"><Users size={18} className="text-slate-500"/><h2 className="text-sm font-bold text-slate-900">PIC Terdaftar</h2></div>
+        {client.pics && client.pics.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {client.pics.map((pic) => (
+              <div key={pic.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50">
+                <div className="text-sm font-semibold text-slate-800">{pic.name}</div>
+                <div className="text-xs text-slate-500">{pic.position || '-'} · {pic.email || '-'}</div>
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Bottom Action Buttons */}
-      <div className="flex items-center justify-between pt-2">
-        <button
-          type="button"
-          onClick={() => router.push('/clients/company')}
-          className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-xs sm:text-sm font-semibold transition cursor-pointer"
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          onClick={() => router.push(`/clients/company/${resolvedParams.id}/edit`)}
-          className="px-6 py-2.5 rounded-xl font-semibold border border-orange-400 text-orange-500 bg-white hover:bg-orange-50 hover:border-orange-500 transition-colors shadow-2xs cursor-pointer inline-flex items-center gap-2 text-xs sm:text-sm active:scale-[0.99]"
-        >
-          <Pencil className="w-4 h-4 text-orange-500 shrink-0" />
-          <span>Edit</span>
-        </button>
+        ) : (
+          <p className="text-sm text-slate-400">Belum ada PIC terdaftar.</p>
+        )}
       </div>
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold text-slate-400 uppercase tracking-wide">{label}</dt>
+      <dd className="mt-1 text-sm text-slate-800">{value}</dd>
     </div>
   );
 }

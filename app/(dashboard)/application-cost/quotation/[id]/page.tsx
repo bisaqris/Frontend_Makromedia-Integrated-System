@@ -5,12 +5,11 @@ import { useParams, useRouter } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
-import { formatDateID } from '@/lib/utils';
+import { formatDateID, getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
 import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import { useAuth } from '@/context/AuthContext';
-import { USE_MOCK } from '@/lib/services/mockFlag';
 import {
   ApplicationCostItem,
   ApplicationCostStatus,
@@ -25,12 +24,13 @@ export default function QuotationApprovalDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
-  const canApproveQuotation = USE_MOCK || role === 'DIREKTUR';
+  const canApproveQuotation = role === 'DIREKTUR';
 
   const id = params?.id as string;
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
@@ -38,45 +38,24 @@ export default function QuotationApprovalDetailPage() {
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
 
   useEffect(() => {
-    // Hydrate latest setting on client mount
-    setInvoiceSetting(invoiceSettingService.getSetting());
-
-    let isMounted = true;
-    invoiceSettingService
-      .fetchFromBackend()
-      .then((fresh) => {
-        if (isMounted && fresh) {
-          setInvoiceSetting(fresh);
-        }
-      })
-      .catch(() => {});
-
-    const handleSettingUpdate = () => {
-      if (isMounted) {
-        setInvoiceSetting(invoiceSettingService.getSetting());
-      }
-    };
-    window.addEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-    window.addEventListener('storage', handleSettingUpdate);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-      window.removeEventListener('storage', handleSettingUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
     let isMounted = true;
 
-    Promise.all([applicationCostService.getById(id, 'Quotation'), companyService.getProfile()])
-      .then(([record, companyProfile]) => {
+    Promise.all([
+      applicationCostService.getById(id, 'Quotation'),
+      companyService.getProfile(),
+      invoiceSettingService.fetchFromBackend(),
+    ])
+      .then(([record, companyProfile, setting]) => {
         if (!isMounted) return;
         setItem(record);
         setProfile(companyProfile);
+        setInvoiceSetting(setting);
         setNotes(record?.notes || '');
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data quotation dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -108,10 +87,7 @@ export default function QuotationApprovalDetailPage() {
       router.push('/application-cost');
     } catch (err: unknown) {
       setIsSubmitting(false);
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || 'Gagal memperbarui status pengajuan.';
-      showToast.error(msg);
+      showToast.error(getApiErrorMessage(err, 'Gagal memperbarui status pengajuan.'));
     }
   };
 
@@ -126,6 +102,21 @@ export default function QuotationApprovalDetailPage() {
   };
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!item) {
     return (
@@ -153,9 +144,9 @@ export default function QuotationApprovalDetailPage() {
     : (subTotal * effectivePphPercent) / 100;
   const grandTotal = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
   const contractVal = item.contractValue && item.contractValue > 0 ? item.contractValue : grandTotal;
-  const bankAccounts = (invoiceSetting.bankAccounts && invoiceSetting.bankAccounts.length > 0)
-    ? invoiceSetting.bankAccounts
-    : (item.bankAccounts ?? []);
+  const bankAccounts = invoiceSetting.bankAccounts ?? [];
+  const termsList = invoiceSetting.termsOfCondition ?? [];
+  const paymentInstruction = invoiceSetting.paymentInstruction || '';
 
   return (
     <div className="space-y-6 pb-16">
@@ -318,26 +309,17 @@ export default function QuotationApprovalDetailPage() {
         <div className="space-y-2">
           <h4 className="text-xs font-bold text-blue-600 tracking-wider uppercase">TERM OF CONDITION</h4>
           <ol className="list-decimal list-inside text-xs sm:text-sm text-slate-600 space-y-1">
-            <li>
-              Penawaran ini masih bersifat <strong className="font-bold text-slate-800">customize</strong>, dapat berubah sesuai kebutuhan selama project berlangsung
-            </li>
-            <li>
-              Kesepakatan nilai kontrak dapat dikomunikasikan dengan pihak {profile?.name || '-'}
-            </li>
+            {termsList.map((term, index) => (
+              <li key={index}>{term}</li>
+            ))}
           </ol>
         </div>
 
         <div className="space-y-2 pt-2">
           <h4 className="text-xs font-bold text-slate-800 tracking-wider uppercase">SISTEM PEMBAYARAN</h4>
-          <ol className="list-decimal list-inside text-xs sm:text-sm text-slate-600 space-y-1">
-            <li>
-              Demi kelancaran produksi, kami mewajibkan <strong className="font-bold text-slate-800">Deposit / Down Payment (DP)</strong> sesuai kesepakatan dengan PIC {profile?.name || '-'} dengan due date <strong className="font-bold text-slate-800">H-1 sebelum event</strong>
-            </li>
-            <li>
-              Pembayaran / pelunasan <strong className="font-bold text-slate-800">14 hari kalender</strong> sejak invoice kami kirim (invoice kami kirim setelah seluruh pekerjaan selesai kami lakukan)
-            </li>
-            <li>Segala hal yang berkaitan dengan term & condition tambahan dapat didiskusikan lebih lanjut dengan PIC {profile?.name || '-'}</li>
-          </ol>
+          {paymentInstruction && (
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{paymentInstruction}</p>
+          )}
         </div>
       </div>
 

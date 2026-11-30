@@ -7,7 +7,7 @@ import { showToast } from '@/components/ui/Toast';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 import { useAuth } from '@/context/AuthContext';
-import { USE_MOCK } from '@/lib/services/mockFlag';
+import { getApiErrorMessage } from '@/lib/utils';
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
@@ -17,11 +17,12 @@ export default function ProductionCostDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
-  const canApproveCost = USE_MOCK || role === 'DIREKTUR';
+  const canApproveCost = role === 'DIREKTUR';
 
   const id = params?.id as string;
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -36,8 +37,10 @@ export default function ProductionCostDetailPage() {
         setItem(record);
         setNotes(record?.notes || '');
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data biaya produksi dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -59,9 +62,9 @@ export default function ProductionCostDetailPage() {
       setItem((prev) => (prev ? { ...prev, status, notes } : prev));
       showToast[tone](message);
       router.push('/application-cost');
-    } catch {
+    } catch (err: unknown) {
       setIsSubmitting(false);
-      showToast.error('Gagal memperbarui status pengajuan.');
+      showToast.error(getApiErrorMessage(err, 'Gagal memperbarui status pengajuan.'));
     }
   };
 
@@ -76,6 +79,21 @@ export default function ProductionCostDetailPage() {
   };
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!item) {
     return (

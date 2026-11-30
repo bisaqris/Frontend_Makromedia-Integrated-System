@@ -68,12 +68,29 @@ export default function ProfilePage() {
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isChangingPass, setIsChangingPass] = useState(false);
+  const [isForcePasswordChange, setIsForcePasswordChange] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      new URLSearchParams(window.location.search).get('forcePasswordChange') !== '1'
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setIsForcePasswordChange(true);
+      setIsPasswordModalOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Skill Dropdown Search States & Ref
   const [isSkillDropdownOpen, setIsSkillDropdownOpen] = useState<boolean>(false);
   const [skillSearch, setSkillSearch] = useState<string>('');
   const skillDropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -109,8 +126,9 @@ export default function ProfilePage() {
       setSkills(validSkills);
       setInitialSkills(validSkills);
 
-      setPhotoPreview(profile.photoUrl || '');
-      setInitialPhoto(profile.photoUrl || '');
+      const avatarUrl = profile.photoUrl || profile.avatarUrl || '';
+      setPhotoPreview(avatarUrl);
+      setInitialPhoto(avatarUrl);
       setPositionsList(positions);
       setSkillsList(masterSkills);
       setSkillOptions(masterSkills.map((s) => s.name));
@@ -191,51 +209,62 @@ export default function ProfilePage() {
     }
   };
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
       showToast.error('File harus berupa gambar (JPG, PNG, WebP).');
+      e.target.value = '';
       return;
     }
 
     const MAX_PROFILE_PHOTO_SIZE = 10 * 1024 * 1024; // 10MB
     if (file.size > MAX_PROFILE_PHOTO_SIZE) {
       showToast.error('Ukuran file foto melebihi batas maksimal 10MB.');
-      if (e.target) e.target.value = '';
+      e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        setPhotoPreview(dataUrl);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('makromedia_user_avatar', dataUrl);
-          window.dispatchEvent(new CustomEvent('makromedia:avatar-updated'));
-        }
-        if (updateUser) {
-          updateUser({ avatarUrl: dataUrl });
-        }
-        showToast.success('Foto profil berhasil dipilih!');
+    try {
+      setIsUploadingAvatar(true);
+      const updated = await userService.uploadAvatar(file);
+      const avatarUrl = updated.avatarUrl ?? updated.photoUrl ?? '';
+      setPhotoPreview(avatarUrl);
+      setInitialPhoto(avatarUrl);
+      if (updateUser && avatarUrl) {
+        updateUser({ avatarUrl });
       }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+      showToast.success('Foto profil berhasil diunggah.');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Gagal mengunggah foto profil.');
+      showToast.error(msg);
+    } finally {
+      setIsUploadingAvatar(false);
+      e.target.value = '';
+    }
   };
 
-  const handleRemovePhoto = () => {
-    setPhotoPreview('');
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('makromedia_user_avatar');
-      window.dispatchEvent(new CustomEvent('makromedia:avatar-updated'));
+  const handleRemovePhoto = async () => {
+    try {
+      setIsUploadingAvatar(true);
+      await userService.deleteAvatar();
+      setPhotoPreview('');
+      setInitialPhoto('');
+      if (updateUser) {
+        updateUser({ avatarUrl: undefined });
+      }
+      showToast.info('Foto profil dihapus.');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Gagal menghapus foto profil.');
+      showToast.error(msg);
+    } finally {
+      setIsUploadingAvatar(false);
     }
-    if (updateUser) {
-      updateUser({ avatarUrl: undefined });
-    }
-    showToast.info('Foto profil dihapus.');
   };
 
   const filteredSkills = skillOptions.filter((s) =>
@@ -285,7 +314,7 @@ export default function ProfilePage() {
     try {
       // Cari positionId berdasarkan nama posisi yang dipilih
       const trimmedPosition = formData.position.trim();
-      let matchedPosition = positionsList.find(
+      const matchedPosition = positionsList.find(
         (p) => p.name.trim().toLowerCase() === trimmedPosition.toLowerCase()
       );
 
@@ -347,14 +376,14 @@ export default function ProfilePage() {
         skillIds,
         bankName: formData.bankName.trim(),
         accountNumber: formData.accountNumber.trim(),
-        photoUrl: photoPreview,
       });
 
       if (updateUser) {
+        const avatarUrl = updated?.avatarUrl ?? updated?.photoUrl ?? (photoPreview || undefined);
         updateUser({
           name: updated?.name || formData.name.trim(),
           email: updated?.email || formData.email.trim(),
-          avatarUrl: photoPreview || undefined,
+          ...(avatarUrl ? { avatarUrl } : {}),
         });
       }
 
@@ -472,6 +501,7 @@ export default function ProfilePage() {
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handlePhotoChange}
+              disabled={isUploadingAvatar}
               className="hidden"
             />
 
@@ -511,7 +541,8 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={handleRemovePhoto}
-                  className="text-xs font-semibold text-red-600 hover:text-red-700 transition-colors cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-red-50"
+                  disabled={isUploadingAvatar}
+                  className="text-xs font-semibold text-red-600 hover:text-red-700 transition-colors cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-red-50 disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Hapus Foto</span>
@@ -788,7 +819,9 @@ export default function ProfilePage() {
       {/* Modal Ubah Kata Sandi */}
       <Modal
         isOpen={isPasswordModalOpen}
-        onClose={() => setIsPasswordModalOpen(false)}
+        onClose={() => {
+          if (!isForcePasswordChange) setIsPasswordModalOpen(false);
+        }}
         title="Ubah Kata Sandi Akun"
         maxWidth="md"
       >
@@ -893,7 +926,7 @@ export default function ProfilePage() {
               variant="outline"
               size="sm"
               onClick={() => setIsPasswordModalOpen(false)}
-              disabled={isChangingPass}
+              disabled={isChangingPass || isForcePasswordChange}
             >
               Batal
             </Button>

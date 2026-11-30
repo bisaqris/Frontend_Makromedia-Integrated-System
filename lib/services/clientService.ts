@@ -5,15 +5,6 @@ import {
   CreateClientCompanyDTO,
   CreateClientPICDTO,
 } from '@/types/client';
-import { mockClientCompanies, mockClientPICs } from '@/lib/mock/clients.mock';
-import { USE_MOCK, cloneMock } from './mockFlag';
-
-// Store in-memory untuk mode mock (direset saat halaman di-reload).
-let companyStore: ClientCompany[] | null = null;
-let picStore: ClientPIC[] | null = null;
-const getCompanies = (): ClientCompany[] =>
-  (companyStore ??= cloneMock(mockClientCompanies));
-const getPICs = (): ClientPIC[] => (picStore ??= cloneMock(mockClientPICs));
 
 interface BackendCompanyClient {
   id: string;
@@ -21,6 +12,7 @@ interface BackendCompanyClient {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  npwp?: string | null;
   country?: string | null;
   province?: string | null;
   city?: string | null;
@@ -69,6 +61,7 @@ const mapCompany = (company: BackendCompanyClient): ClientCompany => ({
   email: company.email ?? undefined,
   phone: company.phone ?? undefined,
   address: company.address ?? undefined,
+  npwp: company.npwp ?? undefined,
   country: company.country ?? undefined,
   province: company.province ?? undefined,
   city: company.city ?? undefined,
@@ -78,189 +71,138 @@ const mapCompany = (company: BackendCompanyClient): ClientCompany => ({
   pics: company.clients?.map(mapPIC),
 });
 
-export const clientService = {
+const companyPayload = (data: Partial<CreateClientCompanyDTO>) => ({
+  name: data.name,
+  email: data.email,
+  phone: data.phone,
+  address: data.address,
+  npwp: data.npwp,
+  country: data.country,
+  province: data.province,
+  city: data.city,
+  subdistrict: data.subdistrict,
+  village: data.village,
+  postalCode: data.postalCode,
+});
+
+const picPayload = (data: Partial<CreateClientPICDTO>, companyClientId?: string) => ({
+  ...(companyClientId && { companyClientId }),
+  name: data.name,
+  email: data.email,
+  phone: data.phone,
+  address: data.companyAddress,
+  country: data.country,
+  province: data.province,
+  city: data.city,
+  subdistrict: data.subdistrict,
+  village: data.village,
+  postalCode: data.postalCode,
+});
+
+export const companyClientService = {
   getCompanies: async (): Promise<ClientCompany[]> => {
-    if (USE_MOCK) return cloneMock(getCompanies());
     const response = await apiClient.get<BackendCompanyClient[]>('/company-clients');
     return response.data.map(mapCompany);
   },
 
-  getCompanyById: async (id: string): Promise<ClientCompany | null> => {
-    if (USE_MOCK) {
-      const company = getCompanies().find((c) => c.id === id);
-      return company ? cloneMock(company) : null;
-    }
-    try {
-      const response = await apiClient.get<BackendCompanyClient>(`/company-clients/${id}`);
-      return mapCompany(response.data);
-    } catch {
-      const all = await clientService.getCompanies();
-      return all.find((c) => c.id === id) ?? null;
-    }
-  },
-
-  createCompany: async (data: CreateClientCompanyDTO): Promise<ClientCompany> => {
-    if (USE_MOCK) {
-      const companies = getCompanies();
-      const newCompany: ClientCompany = {
-        ...data,
-        id: `cli-${crypto.randomUUID()}`,
-        code: `CLI-${String(companies.length + 1).padStart(3, '0')}`,
-      };
-      companies.unshift(newCompany);
-      return cloneMock(newCompany);
-    }
-    const response = await apiClient.post<BackendCompanyClient>('/company-clients', {
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      address: data.address,
-      country: data.country,
-      province: data.province,
-      city: data.city,
-      subdistrict: data.subdistrict,
-      village: data.village,
-      postalCode: data.postalCode,
-    });
+  getById: async (id: string): Promise<ClientCompany | null> => {
+    const response = await apiClient.get<BackendCompanyClient>(`/company-clients/${id}`);
     return mapCompany(response.data);
   },
 
-  updateCompany: async (
+  create: async (data: CreateClientCompanyDTO): Promise<ClientCompany> => {
+    const response = await apiClient.post<BackendCompanyClient>(
+      '/company-clients',
+      companyPayload(data)
+    );
+    return mapCompany(response.data);
+  },
+
+  update: async (
     id: string,
     data: Partial<CreateClientCompanyDTO>
   ): Promise<ClientCompany> => {
-    if (USE_MOCK) {
-      const companies = getCompanies();
-      const idx = companies.findIndex((c) => c.id === id);
-      if (idx !== -1) {
-        companies[idx] = { ...companies[idx], ...data };
-        return cloneMock(companies[idx]);
-      }
-      throw new Error('Company Client tidak ditemukan.');
-    }
-    const response = await apiClient.patch<BackendCompanyClient>(`/company-clients/${id}`, {
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      address: data.address,
-      country: data.country,
-      province: data.province,
-      city: data.city,
-      subdistrict: data.subdistrict,
-      village: data.village,
-      postalCode: data.postalCode,
-    });
+    const response = await apiClient.patch<BackendCompanyClient>(
+      `/company-clients/${id}`,
+      companyPayload(data)
+    );
     return mapCompany(response.data);
   },
 
-  deleteCompany: async (id: string): Promise<void> => {
-    if (USE_MOCK) {
-      companyStore = getCompanies().filter((c) => c.id !== id);
-      picStore = getPICs().filter((p) => p.clientId !== id);
-      return;
-    }
+  delete: async (id: string): Promise<void> => {
     await apiClient.delete(`/company-clients/${id}`);
   },
+};
 
+export const picClientService = {
   getPICs: async (): Promise<ClientPIC[]> => {
-    if (USE_MOCK) return cloneMock(getPICs());
     const response = await apiClient.get<BackendClient[]>('/clients');
     return response.data.map(mapPIC);
   },
 
-  getPICById: async (id: string): Promise<ClientPIC | null> => {
-    if (USE_MOCK) {
-      const pic = getPICs().find((p) => p.id === id);
-      return pic ? cloneMock(pic) : null;
-    }
-    try {
-      const response = await apiClient.get<BackendClient>(`/clients/${id}`);
-      return mapPIC(response.data);
-    } catch {
-      const all = await clientService.getPICs();
-      return all.find((p) => p.id === id) ?? null;
-    }
-  },
-
-  createPIC: async (data: CreateClientPICDTO): Promise<ClientPIC> => {
-    if (USE_MOCK) {
-      const company = getCompanies().find(
-        (item) => item.id === data.clientId || item.id === data.company || item.name === data.company
-      );
-      const clientId = data.clientId ?? company?.id ?? '';
-      const newPic: ClientPIC = {
-        ...data,
-        company: company?.name ?? data.company,
-        id: `pic-${crypto.randomUUID()}`,
-        clientId,
-      };
-      getPICs().unshift(newPic);
-      return cloneMock(newPic);
-    }
-    const companies = await clientService.getCompanies();
-    const company = companies.find(
-      (item) => item.id === data.clientId || item.name === data.company
-    );
-    if (!company) {
-      throw new Error(`Perusahaan "${data.company ?? ''}" tidak ditemukan.`);
-    }
-
-    const response = await apiClient.post<BackendClient>('/clients', {
-      companyClientId: company.id,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      address: data.companyAddress,
-      country: data.country,
-      province: data.province,
-      city: data.city,
-      subdistrict: data.subdistrict,
-      village: data.village,
-      postalCode: data.postalCode,
-    });
+  getById: async (id: string): Promise<ClientPIC | null> => {
+    const response = await apiClient.get<BackendClient>(`/clients/${id}`);
     return mapPIC(response.data);
   },
 
-  updatePIC: async (
+  create: async (data: CreateClientPICDTO): Promise<ClientPIC> => {
+    let companyClientId = data.clientId;
+    if (!companyClientId && data.company) {
+      const response = await apiClient.get<BackendCompanyClient[]>('/company-clients');
+      const company = response.data.find(
+        (item) => item.name === data.company || item.id === data.company
+      );
+      if (!company) {
+        throw new Error(`Perusahaan "${data.company}" tidak ditemukan.`);
+      }
+      companyClientId = company.id;
+    }
+    if (!companyClientId) {
+      throw new Error('Company client wajib dipilih.');
+    }
+
+    const response = await apiClient.post<BackendClient>('/clients', picPayload(data, companyClientId));
+    return mapPIC(response.data);
+  },
+
+  update: async (
     id: string,
     data: Partial<CreateClientPICDTO>
   ): Promise<ClientPIC> => {
-    if (USE_MOCK) {
-      const pics = getPICs();
-      const idx = pics.findIndex((p) => p.id === id);
-      if (idx !== -1) {
-        pics[idx] = { ...pics[idx], ...data };
-        return cloneMock(pics[idx]);
-      }
-      throw new Error('PIC Client tidak ditemukan.');
-    }
     let companyClientId = data.clientId;
     if (!companyClientId && data.company) {
-      const companies = await clientService.getCompanies();
-      const found = companies.find((c) => c.name === data.company || c.id === data.company);
-      if (found) companyClientId = found.id;
+      const response = await apiClient.get<BackendCompanyClient[]>('/company-clients');
+      const company = response.data.find(
+        (item) => item.name === data.company || item.id === data.company
+      );
+      if (!company) {
+        throw new Error(`Perusahaan "${data.company}" tidak ditemukan.`);
+      }
+      companyClientId = company.id;
     }
-    const response = await apiClient.patch<BackendClient>(`/clients/${id}`, {
-      ...(companyClientId && { companyClientId }),
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      address: data.companyAddress,
-      country: data.country,
-      province: data.province,
-      city: data.city,
-      subdistrict: data.subdistrict,
-      village: data.village,
-      postalCode: data.postalCode,
-    });
+
+    const response = await apiClient.patch<BackendClient>(
+      `/clients/${id}`,
+      picPayload(data, companyClientId)
+    );
     return mapPIC(response.data);
   },
 
-  deletePIC: async (id: string): Promise<void> => {
-    if (USE_MOCK) {
-      picStore = getPICs().filter((p) => p.id !== id);
-      return;
-    }
+  delete: async (id: string): Promise<void> => {
     await apiClient.delete(`/clients/${id}`);
   },
+};
+
+/** Backward-compatible name for consumers that still use the combined service. */
+export const clientService = {
+  getCompanies: companyClientService.getCompanies,
+  getCompanyById: companyClientService.getById,
+  createCompany: companyClientService.create,
+  updateCompany: companyClientService.update,
+  deleteCompany: companyClientService.delete,
+  getPICs: picClientService.getPICs,
+  getPICById: picClientService.getById,
+  createPIC: picClientService.create,
+  updatePIC: picClientService.update,
+  deletePIC: picClientService.delete,
 };

@@ -1,3 +1,5 @@
+import { Role } from './user';
+
 export type ManpowerStatus = 'AVAILABLE' | 'ASSIGNED' | 'ON_LEAVE' | 'INACTIVE';
 export type EmploymentStatus = 'Fulltime' | 'Parttime' | 'Internship' | 'Freelance';
 export type Gender = 'Male' | 'Female';
@@ -62,6 +64,10 @@ export interface ManpowerRecord {
   email?: string;
   phoneNumber: string;
   position: string;
+  positionId?: string;
+  role: Role;
+  /** Akun user yang terhubung dengan data manpower ini (jika ada). */
+  userId?: string;
   employmentStatus: EmploymentStatus;
   skills: string[];
   province: string;
@@ -75,8 +81,14 @@ export interface ManpowerRecord {
   joinDate: string;
 }
 
-export type CreateManpowerDTO = Omit<ManpowerRecord, 'id' | 'joinDate'> & {
+export type CreateManpowerDTO = Omit<ManpowerRecord, 'id' | 'joinDate' | 'userId'> & {
   joinDate?: string;
 };
 
 export type UpdateManpowerDTO = Partial<CreateManpowerDTO>;
+
+/** Hasil create: password dibuat backend dan hanya dikembalikan sekali. */
+export type ManpowerCreateResult = ManpowerRecord & {
+  generatedPassword?: string;
+  user?: { id: string; email?: string; role?: Role };
+};

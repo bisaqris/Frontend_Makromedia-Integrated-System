@@ -114,6 +114,16 @@ export const projectWorkflowService = {
     return response.data.map(mapCost);
   },
 
+  async getTasks(projectId: string): Promise<ProjectTask[]> {
+    const response = await apiClient.get<BackendTask[]>(`/projects/${projectId}/tasks`);
+    return response.data.map(mapTask);
+  },
+
+  async getPayments(projectId: string): Promise<PaymentHistoryItem[]> {
+    const response = await apiClient.get<BackendPayment[]>(`/projects/${projectId}/payments`);
+    return response.data.map(mapPayment);
+  },
+
   async createProductionCost(
     projectId: string,
     item: Omit<ProjectCostItem, 'id' | 'projectId'>
@@ -250,12 +260,8 @@ export const projectWorkflowService = {
   },
 
   async getLinks(projectId: string): Promise<ProjectLink[]> {
-    try {
-      const response = await apiClient.get<ProjectLink[]>(`/projects/${projectId}/links`);
-      return response.data;
-    } catch {
-      return [];
-    }
+    const response = await apiClient.get<ProjectLink[]>(`/projects/${projectId}/links`);
+    return response.data;
   },
 
   async createLink(
@@ -283,12 +289,8 @@ export const projectWorkflowService = {
   },
 
   async getProgress(projectId: string): Promise<ProjectProgress[]> {
-    try {
-      const response = await apiClient.get<ProjectProgress[]>(`/projects/${projectId}/progress`);
-      return response.data;
-    } catch {
-      return [];
-    }
+    const response = await apiClient.get<ProjectProgress[]>(`/projects/${projectId}/progress`);
+    return response.data;
   },
 
   async createProgress(

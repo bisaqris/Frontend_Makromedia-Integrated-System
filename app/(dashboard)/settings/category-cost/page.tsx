@@ -65,10 +65,9 @@ function CategoryCostContent() {
     try {
       setLoading(true);
       const data = await costCategoryService.getAll();
-      setCategories(data || []);
+      setCategories(data);
     } catch {
       toast.error('Gagal memuat data kategori biaya');
-      setCategories([]);
     } finally {
       setLoading(false);
     }

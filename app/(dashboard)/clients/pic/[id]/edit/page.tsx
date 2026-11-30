@@ -4,7 +4,7 @@ import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Combobox from '@/components/ui/Combobox';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { ClientCompany } from '@/types/client';
 
 export default function EditPICClientPage({
@@ -32,8 +32,8 @@ export default function EditPICClientPage({
       try {
         setLoading(true);
         const [compList, record] = await Promise.all([
-          clientService.getCompanies(),
-          clientService.getPICById(resolvedParams.id),
+          companyClientService.getCompanies(),
+          picClientService.getById(resolvedParams.id),
         ]);
 
         if (!isMounted) return;
@@ -50,8 +50,8 @@ export default function EditPICClientPage({
             email: record.email || '',
           });
         }
-      } catch {
-        showToast.error('Gagal memuat data PIC client.');
+      } catch (error) {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat data PIC client.');
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -122,7 +122,7 @@ export default function EditPICClientPage({
     try {
       const selectedCompany = companies.find((c) => c.id === formData.company);
 
-      await clientService.updatePIC(resolvedParams.id, {
+      await picClientService.update(resolvedParams.id, {
         name: formData.name.trim(),
         clientId: formData.company,
         company: selectedCompany?.name || '',
@@ -132,8 +132,8 @@ export default function EditPICClientPage({
 
       showToast.success(`PIC Client "${formData.name.trim()}" berhasil diperbarui!`);
       router.push('/clients/pic');
-    } catch {
-      showToast.error('Gagal memperbarui PIC Client.');
+    } catch (error) {
+      showToast.error(error instanceof Error ? error.message : 'Gagal memperbarui PIC Client.');
     } finally {
       setIsSubmitting(false);
     }

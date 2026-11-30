@@ -1,7 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
-import { Project, ProjectCategory } from '@/types/project';
-import { mockProjects } from '@/lib/mock/projects.mock';
-import { USE_MOCK, cloneMock } from './mockFlag';
+import { Project, ProjectCategory, ProjectLink } from '@/types/project';
 
 interface BackendProject {
   id: string;
@@ -23,7 +21,7 @@ interface BackendProject {
   endDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
-  links?: Array<{ id: string; label: string; url: string }>;
+  links?: Array<{ id: string; label?: string; title?: string; url: string; type?: string }>;
   tasks?: Array<{
     id: string;
     title: string;
@@ -84,6 +82,12 @@ interface BackendPaginatedProjects {
   data: BackendProject[];
   meta: { total: number };
 }
+
+type ProjectLinkInput = {
+  label: string;
+  url: string;
+  type: 'DELIVERABLE' | 'ADDITIONAL';
+};
 
 const toNumber = (value: number | string | null | undefined): number =>
   Number(value ?? 0);
@@ -146,7 +150,6 @@ export const resolveProjectStatus = (
   projectStarts?: string | null
 ): Project['status'] => {
   const normalized = typeof rawStatus === 'string' ? statusFromApi(rawStatus) : rawStatus;
-  // If explicitly finished, on hold, cancelled, or draft, keep as is
   if (
     normalized === 'DONE' ||
     normalized === 'COMPLETED' ||
@@ -157,17 +160,11 @@ export const resolveProjectStatus = (
     return normalized;
   }
 
-  // Check start date against today (YYYY-MM-DD):
-  // When start date has arrived (today >= startDate), status becomes IN_PROGRESS. Otherwise NEW.
   const targetDate = startDate || projectStarts;
   if (targetDate) {
     const today = new Date().toISOString().split('T')[0];
     const cleanDate = targetDate.slice(0, 10);
-    if (today >= cleanDate) {
-      return 'IN_PROGRESS';
-    } else {
-      return 'NEW';
-    }
+    return today >= cleanDate ? 'IN_PROGRESS' : 'NEW';
   }
 
   return normalized || 'NEW';
@@ -200,24 +197,22 @@ const mapBackendProject = (project: BackendProject): Project => {
   const totalCost =
     project.productionCosts?.reduce((total, item) => total + toNumber(item.amount), 0) ?? 0;
 
-  const deliverablesLinkObj = project.links?.find((l) =>
-    l.label?.toLowerCase().includes('deliverable')
+  const deliverablesLinkObj = project.links?.find((link) =>
+    link.type === 'DELIVERABLE' ||
+    link.label?.toLowerCase().includes('deliverable') ||
+    link.title?.toLowerCase().includes('deliverable')
   );
-  const deliverablesFromStorage =
-    typeof window !== 'undefined'
-      ? localStorage.getItem(`project_deliverables_${project.id}`)
-      : undefined;
-  const deliverablesLink = deliverablesLinkObj?.url || deliverablesFromStorage || undefined;
+  const deliverablesLink = deliverablesLinkObj?.url;
 
-  const additionalLinks = (
+  const additionalLinks: ProjectLink[] = (
     deliverablesLinkObj
-      ? project.links?.filter((l) => l.id !== deliverablesLinkObj.id)
+      ? project.links?.filter((link) => link.id !== deliverablesLinkObj.id)
       : project.links
   )?.map((link) => ({
     id: link.id,
-    title: link.label,
+    title: link.label ?? link.title ?? '',
     url: link.url,
-  })) || [];
+  })) ?? [];
 
   return {
     id: project.id,
@@ -279,32 +274,36 @@ const mapBackendProject = (project: BackendProject): Project => {
       period: item.period ?? '',
       totalCost: toNumber(item.amount),
     })),
-    quotationItems: project.quotations?.flatMap((quotation) => quotation.items.map((item) => ({
-      id: item.id,
-      projectId: project.id,
-      category: 'Quotation',
-      description: item.item,
-      executor: item.description ?? '',
-      unitCost: toNumber(item.unitPrice),
-      quantity: item.quantity,
-      unit: '',
-      freq: item.frequency,
-      period: item.period ?? '',
-      totalCost: toNumber(item.subTotal),
-    }))),
-    invoiceItems: project.invoices?.flatMap((invoice) => invoice.items.map((item) => ({
-      id: item.id,
-      projectId: project.id,
-      category: 'Invoice',
-      description: item.item,
-      executor: item.description ?? '',
-      unitCost: toNumber(item.unitPrice),
-      quantity: item.quantity,
-      unit: '',
-      freq: item.frequency,
-      period: item.period ?? '',
-      totalCost: toNumber(item.subTotal),
-    }))),
+    quotationItems: project.quotations?.flatMap((quotation) =>
+      quotation.items.map((item) => ({
+        id: item.id,
+        projectId: project.id,
+        category: 'Quotation',
+        description: item.item,
+        executor: item.description ?? '',
+        unitCost: toNumber(item.unitPrice),
+        quantity: item.quantity,
+        unit: '',
+        freq: item.frequency,
+        period: item.period ?? '',
+        totalCost: toNumber(item.subTotal),
+      }))
+    ),
+    invoiceItems: project.invoices?.flatMap((invoice) =>
+      invoice.items.map((item) => ({
+        id: item.id,
+        projectId: project.id,
+        category: 'Invoice',
+        description: item.item,
+        executor: item.description ?? '',
+        unitCost: toNumber(item.unitPrice),
+        quantity: item.quantity,
+        unit: '',
+        freq: item.frequency,
+        period: item.period ?? '',
+        totalCost: toNumber(item.subTotal),
+      }))
+    ),
   };
 };
 
@@ -336,6 +335,40 @@ const projectToApi = (project: Partial<Project>, includeStatus = true) => ({
   ...(includeStatus && project.status && { status: statusToApi(project.status) }),
 });
 
+const buildLinkInputs = (project: Partial<Project>): ProjectLinkInput[] => {
+  const links: ProjectLinkInput[] = [];
+  if (project.deliverablesLink) {
+    links.push({
+      label: 'Deliverables',
+      url: project.deliverablesLink,
+      type: 'DELIVERABLE',
+    });
+  }
+  for (const link of project.additionalLinks ?? []) {
+    if (!link.url) continue;
+    links.push({
+      label: link.label ?? link.title ?? 'Additional Link',
+      url: link.url,
+      type: 'ADDITIONAL',
+    });
+  }
+  return links;
+};
+
+/** Links are a separate backend resource; keep them in sync with the project payload. */
+const syncProjectLinks = async (projectId: string, project: Partial<Project>) => {
+  if (project.deliverablesLink === undefined && project.additionalLinks === undefined) return;
+
+  const existing = await apiClient.get<Array<{ id: string }>>(`/projects/${projectId}/links`);
+  await Promise.all(
+    existing.data.map((link) => apiClient.delete(`/projects/${projectId}/links/${link.id}`))
+  );
+
+  for (const link of buildLinkInputs(project)) {
+    await apiClient.post(`/projects/${projectId}/links`, link);
+  }
+};
+
 export interface GetProjectsParams {
   search?: string;
   category?: ProjectCategory | 'ALL';
@@ -345,106 +378,10 @@ export interface GetProjectsParams {
   limit?: number;
 }
 
-const MOCK_STORAGE_KEY = 'makromedia_mock_projects';
-const BRIEF_STORAGE_KEY_PREFIX = 'makromedia_project_brief_';
-
-const normalizeCategory = (cat: string): string => {
-  const cleaned = cat.replace(/^\d+\.\s*/, '').trim();
-  if (cleaned.toLowerCase() === 'sewa alat & akomodasi') return 'Peralatan & Sewa';
-  if (cleaned.toLowerCase() === 'fee sdm external') return 'Fee SDM Internal';
-  return cleaned;
-};
-
-const sanitizeProjects = (projects: Project[]): Project[] => {
-  return projects.map((p) => {
-    if (p.costItems && p.costItems.length > 0) {
-      return {
-        ...p,
-        costItems: p.costItems.map((ci) => ({
-          ...ci,
-          category: normalizeCategory(ci.category),
-        })),
-      };
-    }
-    return p;
-  });
-};
-
-let mockStore: Project[] | null = null;
-const getMockStore = (): Project[] => {
-  if (mockStore) return mockStore;
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(MOCK_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          mockStore = sanitizeProjects(parsed);
-          return mockStore!;
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-  mockStore = sanitizeProjects(cloneMock(mockProjects));
-  return mockStore;
-};
-
-const saveMockStore = (store: Project[]) => {
-  mockStore = store;
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(store));
-    } catch {
-      // ignore
-    }
-  }
-};
-
 export const projectService = {
   getProjects: async (
     params?: GetProjectsParams
   ): Promise<{ data: Project[]; total: number }> => {
-    if (USE_MOCK) {
-      let filtered = getMockStore().map((p) => ({
-        ...p,
-        status: resolveProjectStatus(p.status, p.startDate, p.projectStarts),
-      }));
-
-      if (params?.search) {
-        const q = params.search.toLowerCase();
-        filtered = filtered.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            (p.code?.toLowerCase().includes(q) ?? false) ||
-            (p.clientName && p.clientName.toLowerCase().includes(q))
-        );
-      }
-
-      if (params?.category && params.category !== 'ALL') {
-        filtered = filtered.filter((p) => p.category === params.category);
-      }
-
-      if (params?.projectManagerId && params.projectManagerId !== 'ALL') {
-        filtered = filtered.filter((p) => p.projectManagerId === params.projectManagerId);
-      }
-
-      if (params?.status) {
-        filtered =
-          params.status === 'DONE'
-            ? filtered.filter((p) => p.status === 'COMPLETED' || p.status === 'DONE')
-            : filtered.filter((p) => p.status === params.status);
-      }
-
-      const total = filtered.length;
-      const page = params?.page || 1;
-      const limit = params?.limit || 10;
-      const startIndex = (page - 1) * limit;
-
-      return { data: cloneMock(filtered.slice(startIndex, startIndex + limit)), total };
-    }
-
     const apiParams: Record<string, unknown> = {
       ...params,
       category: categoryToApi(params?.category),
@@ -455,169 +392,74 @@ export const projectService = {
             ? statusToApi(params.status as Project['status'])
             : undefined,
     };
-    // projectManagerId tidak didukung oleh BE saat ini (QueryProjectDto whitelist) — tidak dikirim ke API
+    // projectManagerId is filtered locally because the backend query DTO does not support it.
     delete apiParams.projectManagerId;
 
     const response = await apiClient.get<BackendPaginatedProjects>('/projects', {
       params: apiParams,
     });
     let list = response.data.data.map(mapBackendProject);
-    if (params?.projectManagerId && params.projectManagerId !== 'ALL') {
+    const projectManagerFilter = params?.projectManagerId;
+    if (projectManagerFilter && projectManagerFilter !== 'ALL') {
       list = list.filter(
         (p) =>
-          p.projectManagerId === params.projectManagerId ||
-          (params.projectManagerId &&
-            p.projectManagerName?.toLowerCase() === params.projectManagerId.toLowerCase())
+          p.projectManagerId === projectManagerFilter ||
+          p.projectManagerName?.toLowerCase() === projectManagerFilter.toLowerCase()
       );
     }
     return {
       data: list,
       total:
-        params?.projectManagerId && params.projectManagerId !== 'ALL'
+        projectManagerFilter && projectManagerFilter !== 'ALL'
           ? list.length
           : response.data.meta.total,
     };
   },
 
   getProjectById: async (id: string): Promise<Project | null> => {
-    let proj: Project | null = null;
-    if (USE_MOCK) {
-      proj = cloneMock(getMockStore().find((p) => p.id === id) ?? null);
-    } else {
-      const response = await apiClient.get<BackendProject>(`/projects/${id}`);
-      proj = mapBackendProject(response.data);
-    }
-
-    if (proj && typeof window !== 'undefined' && !proj.generalBrief) {
-      try {
-        const savedBrief = localStorage.getItem(`${BRIEF_STORAGE_KEY_PREFIX}${id}`);
-        if (savedBrief !== null) {
-          proj.generalBrief = savedBrief;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    if (proj) {
-      proj.status = resolveProjectStatus(proj.status, proj.startDate, proj.projectStarts);
-    }
-
-    return proj;
+    const response = await apiClient.get<BackendProject>(`/projects/${id}`);
+    return mapBackendProject(response.data);
   },
 
   createProject: async (projectData: Partial<Project>): Promise<Project> => {
-    if (USE_MOCK) {
-      const store = getMockStore();
-      const newProject: Project = {
-        id: `proj-${crypto.randomUUID()}`,
-        code: `PRJ-2026-${String(store.length + 1).padStart(3, '0')}`,
-        name: projectData.name || 'Untitled Project',
-        category: projectData.category || 'Event',
-        clientId: projectData.clientId || 'cli-1',
-        clientName: projectData.clientName || 'PT Client Default',
-        status: projectData.status || 'QUOTATION_PENDING',
-        startDate: projectData.startDate,
-        endDate: projectData.endDate,
-        projectStarts: projectData.projectStarts,
-        deadline: projectData.deadline,
-        venue: projectData.venue,
-        budget: projectData.budget || 0,
-        totalPaid: 0,
-        restOfBill: projectData.budget || 0,
-        totalCost: 0,
-        deliverablesLink: projectData.deliverablesLink,
-        additionalLinks: projectData.additionalLinks || [],
-        generalBrief: projectData.generalBrief || '',
-        costItems: [],
-        paymentHistory: [],
-        tasks: [],
-      };
-      if (projectData.generalBrief && typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(`${BRIEF_STORAGE_KEY_PREFIX}${newProject.id}`, projectData.generalBrief);
-        } catch {}
-      }
-      store.unshift(newProject);
-      saveMockStore(store);
-      return cloneMock(newProject);
-    }
-
     const response = await apiClient.post<BackendProject>(
       '/projects',
       projectToApi(projectData, false)
     );
     const created = response.data;
-    if (projectData.generalBrief) {
-      try {
-        await apiClient.patch<BackendProject>(`/projects/${created.id}`, {
-          brief: projectData.generalBrief,
-        });
-      } catch {
-        // Fallback jika patch brief gagal
-      }
+
+    const patchPayload: Record<string, unknown> = {};
+    if (projectData.generalBrief !== undefined) {
+      patchPayload.brief = projectData.generalBrief;
+      patchPayload.description = projectData.generalBrief;
     }
-    if (projectData.status && projectData.status !== 'DRAFT') {
-      try {
-        const patchRes = await apiClient.patch<BackendProject>(
-          `/projects/${created.id}`,
-          { status: statusToApi(projectData.status) || 'ACTIVE' }
-        );
-        return mapBackendProject(patchRes.data);
-      } catch {
-        // Fallback jika patch status gagal, tetap kembalikan project yang sudah dibuat
-      }
+    if (projectData.status) {
+      patchPayload.status = statusToApi(projectData.status) ?? 'ACTIVE';
     }
-    return mapBackendProject(created);
+
+    let result = created;
+    if (Object.keys(patchPayload).length > 0) {
+      const patched = await apiClient.patch<BackendProject>(
+        `/projects/${created.id}`,
+        patchPayload
+      );
+      result = patched.data;
+    }
+
+    await syncProjectLinks(created.id, projectData);
+    return mapBackendProject(result);
   },
 
   updateProject: async (id: string, projectData: Partial<Project>): Promise<Project> => {
-    if (projectData.generalBrief !== undefined && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(`${BRIEF_STORAGE_KEY_PREFIX}${id}`, projectData.generalBrief);
-      } catch {
-        // ignore
-      }
-    }
-
-    if (USE_MOCK) {
-      const store = getMockStore();
-      const index = store.findIndex((p) => p.id === id);
-      if (index === -1) throw new Error(`Project dengan id "${id}" tidak ditemukan.`);
-      store[index] = { ...store[index], ...projectData };
-      saveMockStore(store);
-      return cloneMock(store[index]);
-    }
-
-    try {
-      const response = await apiClient.patch<BackendProject>(
-        `/projects/${id}`,
-        projectToApi(projectData)
-      );
-      return mapBackendProject(response.data);
-    } catch {
-      // Fallback jika API gagal (mis. ukuran payload base64 image besar):
-      const store = getMockStore();
-      const index = store.findIndex((p) => p.id === id);
-      if (index !== -1) {
-        store[index] = { ...store[index], ...projectData };
-        saveMockStore(store);
-        return cloneMock(store[index]);
-      }
-      return {
-        id,
-        name: projectData.name || '',
-        ...projectData,
-      } as Project;
-    }
+    const response = await apiClient.patch<BackendProject>(
+      `/projects/${id}`,
+      projectToApi(projectData)
+    );
+    await syncProjectLinks(id, projectData);
+    return mapBackendProject(response.data);
   },
 
   deleteProject: async (id: string): Promise<boolean> => {
-    if (USE_MOCK) {
-      const filtered = getMockStore().filter((p) => p.id !== id);
-      saveMockStore(filtered);
-      return true;
-    }
     await apiClient.delete(`/projects/${id}`);
     return true;
   },

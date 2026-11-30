@@ -4,16 +4,28 @@ import {
   ApplicationCostItem,
   ApplicationCostStatus,
 } from '@/types/application-cost';
-import { mockApplicationCosts } from '@/lib/mock/application-cost.mock';
-import { USE_MOCK, cloneMock } from './mockFlag';
+
+interface BackendClient {
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  company?: {
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    address?: string | null;
+  } | null;
+}
 
 interface BackendProject {
   id: string;
   name: string;
-  contractValue?: number | string;
+  contractValue?: number | string | null;
   venue?: string | null;
   eventDate?: string | null;
-  client?: { name?: string; company?: { name?: string } };
+  client?: BackendClient | null;
+  projectManager?: { name?: string | null } | null;
 }
 
 interface BackendProjectsPage {
@@ -45,7 +57,7 @@ interface BackendQuotation {
   statusNote?: string | null;
   createdAt: string;
   items: BackendLineItem[];
-  project?: { id: string; name: string };
+  project?: BackendProject | null;
 }
 
 interface BackendInvoice {
@@ -53,6 +65,8 @@ interface BackendInvoice {
   projectId: string;
   invoiceNumber: string;
   amount: number | string;
+  downPayment?: number | string | null;
+  paymentTermLabel?: string | null;
   status: 'DRAFT' | 'SENT' | 'APPROVED' | 'REJECTED' | 'PAID' | 'OVERDUE';
   dueDate?: string | null;
   paymentInstruction?: string | null;
@@ -60,7 +74,7 @@ interface BackendInvoice {
   statusNote?: string | null;
   createdAt: string;
   items: BackendLineItem[];
-  project?: { id: string; name: string };
+  project?: BackendProject | null;
 }
 
 interface BackendProductionCost {
@@ -77,7 +91,7 @@ interface BackendProductionCost {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   rejectionNote?: string | null;
   createdAt: string;
-  project?: { id: string; name: string };
+  project?: BackendProject | null;
 }
 
 const toNumber = (value: number | string | null | undefined): number =>
@@ -85,10 +99,6 @@ const toNumber = (value: number | string | null | undefined): number =>
 
 const formatDate = (value?: string | null): string =>
   value ? value.slice(0, 10) : '';
-
-let mockStore: ApplicationCostItem[] | null = null;
-const getMockStore = (): ApplicationCostItem[] =>
-  (mockStore ??= cloneMock(mockApplicationCosts));
 
 const mapLineItems = (items: BackendLineItem[]) =>
   items.map((item) => ({
@@ -102,62 +112,77 @@ const mapLineItems = (items: BackendLineItem[]) =>
     subTotal: toNumber(item.subTotal),
   }));
 
-const mapQuotation = (
-  quotation: BackendQuotation,
-  project: BackendProject
-): ApplicationCostItem => ({
-  id: quotation.id,
-  projectId: quotation.projectId,
-  projectName: quotation.project?.name ?? project.name,
-  applicationDocument: 'Quotation',
-  applicationDate: formatDate(quotation.createdAt),
-  totalCost: toNumber(quotation.totalValue),
-  status:
-    quotation.status === 'REJECTED'
-      ? 'Revise'
-      : quotation.status === 'APPROVED'
-        ? 'Approved'
-        : quotation.status,
-  venue: project.venue ?? undefined,
-  eventDate: formatDate(project.eventDate),
-  mainClient: project.client?.company?.name ?? project.client?.name,
-  documentNumber: quotation.quotationNumber,
-  releaseDate: formatDate(quotation.createdAt),
-  contractValue: toNumber(quotation.totalValue),
-  lineItems: mapLineItems(quotation.items),
-  discountPercent: toNumber(quotation.discountPercent),
-  pph: toNumber(quotation.taxAmount),
-  notes: quotation.statusNote ?? quotation.notes ?? undefined,
-});
+const mapClientInfo = (project: BackendProject) => {
+  const client = project.client;
+  const company = client?.company;
+  return {
+    mainClient: company?.name ?? client?.name ?? undefined,
+    clientPIC: client?.name ?? undefined,
+    clientAddress: client?.address ?? company?.address ?? undefined,
+    clientEmail: client?.email ?? company?.email ?? undefined,
+  };
+};
 
-const mapInvoice = (
-  invoice: BackendInvoice,
-  project: BackendProject
-): ApplicationCostItem => ({
-  id: invoice.id,
-  projectId: invoice.projectId,
-  projectName: invoice.project?.name ?? project.name,
-  applicationDocument: 'Invoice',
-  applicationDate: formatDate(invoice.createdAt),
-  totalCost: toNumber(invoice.amount),
-  status:
-    invoice.status === 'REJECTED'
-      ? 'Revise'
-      : invoice.status === 'APPROVED'
-        ? 'Approved'
-        : invoice.status,
-  venue: project.venue ?? undefined,
-  eventDate: formatDate(project.eventDate),
-  mainClient: project.client?.company?.name ?? project.client?.name,
-  documentNumber: invoice.invoiceNumber,
-  releaseDate: formatDate(invoice.createdAt),
-  dueDate: formatDate(invoice.dueDate),
-  contractValue:
-    project.contractValue == null ? undefined : toNumber(project.contractValue),
-  lineItems: mapLineItems(invoice.items),
-  paymentInstruction: invoice.paymentInstruction ?? undefined,
-  notes: invoice.statusNote ?? invoice.notes ?? undefined,
-});
+const mapQuotation = (quotation: BackendQuotation): ApplicationCostItem => {
+  const project = quotation.project ?? { id: quotation.projectId, name: '' };
+  return {
+    id: quotation.id,
+    projectId: quotation.projectId,
+    projectName: project.name,
+    applicationDocument: 'Quotation',
+    applicationDate: formatDate(quotation.createdAt),
+    totalCost: toNumber(quotation.totalValue),
+    status:
+      quotation.status === 'REJECTED'
+        ? 'Revise'
+        : quotation.status === 'APPROVED'
+          ? 'Approved'
+          : quotation.status,
+    projectOfficer: project.projectManager?.name ?? undefined,
+    venue: project.venue ?? undefined,
+    eventDate: formatDate(project.eventDate),
+    ...mapClientInfo(project),
+    documentNumber: quotation.quotationNumber,
+    releaseDate: formatDate(quotation.createdAt),
+    contractValue: toNumber(quotation.totalValue),
+    lineItems: mapLineItems(quotation.items),
+    discountPercent: toNumber(quotation.discountPercent),
+    pph: toNumber(quotation.taxAmount),
+    notes: quotation.statusNote ?? quotation.notes ?? undefined,
+  };
+};
+
+const mapInvoice = (invoice: BackendInvoice): ApplicationCostItem => {
+  const project = invoice.project ?? { id: invoice.projectId, name: '' };
+  return {
+    id: invoice.id,
+    projectId: invoice.projectId,
+    projectName: project.name,
+    applicationDocument: 'Invoice',
+    applicationDate: formatDate(invoice.createdAt),
+    totalCost: toNumber(invoice.amount),
+    status:
+      invoice.status === 'REJECTED'
+        ? 'Revise'
+        : invoice.status === 'APPROVED'
+          ? 'Approved'
+          : invoice.status,
+    projectOfficer: project.projectManager?.name ?? undefined,
+    venue: project.venue ?? undefined,
+    eventDate: formatDate(project.eventDate),
+    ...mapClientInfo(project),
+    documentNumber: invoice.invoiceNumber,
+    releaseDate: formatDate(invoice.createdAt),
+    dueDate: formatDate(invoice.dueDate),
+    contractValue:
+      project.contractValue == null ? undefined : toNumber(project.contractValue),
+    lineItems: mapLineItems(invoice.items),
+    paymentInstruction: invoice.paymentInstruction ?? undefined,
+    paymentTermLabel: invoice.paymentTermLabel ?? undefined,
+    previousPayment: invoice.downPayment == null ? undefined : toNumber(invoice.downPayment),
+    notes: invoice.statusNote ?? invoice.notes ?? undefined,
+  };
+};
 
 const mapProductionCost = (
   cost: BackendProductionCost,
@@ -170,10 +195,10 @@ const mapProductionCost = (
   applicationDate: formatDate(cost.createdAt),
   totalCost: toNumber(cost.amount),
   status: cost.status,
-  projectOfficer: cost.executorName ?? undefined,
+  projectOfficer: cost.executorName ?? project.projectManager?.name ?? undefined,
   venue: project.venue ?? undefined,
   eventDate: formatDate(project.eventDate),
-  mainClient: project.client?.company?.name ?? project.client?.name,
+  ...mapClientInfo(project),
   contractValue: toNumber(project.contractValue),
   estimateCost: toNumber(cost.amount),
   estimateProfit: toNumber(project.contractValue) - toNumber(cost.amount),
@@ -204,24 +229,20 @@ const mapProductionCost = (
 });
 
 async function loadProjects(): Promise<BackendProject[]> {
-  try {
-    const firstPage = await apiClient.get<BackendProjectsPage>('/projects', {
-      params: { page: 1, limit: 100 },
-    });
-    const projects = [...firstPage.data.data];
-    const pageCount = firstPage.data.meta.totalPages;
-    const remainingPages = await Promise.all(
-      Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
-        apiClient.get<BackendProjectsPage>('/projects', {
-          params: { page: index + 2, limit: 100 },
-        })
-      )
-    );
-    remainingPages.forEach((page) => projects.push(...page.data.data));
-    return projects;
-  } catch {
-    return [];
-  }
+  const firstPage = await apiClient.get<BackendProjectsPage>('/projects', {
+    params: { page: 1, limit: 100 },
+  });
+  const projects = [...firstPage.data.data];
+  const pageCount = firstPage.data.meta.totalPages;
+  const remainingPages = await Promise.all(
+    Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+      apiClient.get<BackendProjectsPage>('/projects', {
+        params: { page: index + 2, limit: 100 },
+      })
+    )
+  );
+  remainingPages.forEach((page) => projects.push(...page.data.data));
+  return projects;
 }
 
 async function mapWithConcurrency<T, R>(
@@ -246,63 +267,64 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function loadBackendItems(): Promise<ApplicationCostItem[]> {
+async function loadBackendItems(
+  options: {
+    includeFinancialDocs?: boolean;
+    includeProductionCosts?: boolean;
+  } = {}
+): Promise<ApplicationCostItem[]> {
+  const includeFinancialDocs = options.includeFinancialDocs ?? true;
+  const includeProductionCosts = options.includeProductionCosts ?? true;
+
   const [projects, quotationsRes, invoicesRes] = await Promise.all([
     loadProjects(),
-    apiClient
-      .get<{ data: BackendQuotation[] } | BackendQuotation[]>('/quotations', {
-        params: { limit: 100 },
-      })
-      .catch(() => ({ data: [] })),
-    apiClient
-      .get<{ data: BackendInvoice[] } | BackendInvoice[]>('/invoices', {
-        params: { limit: 100 },
-      })
-      .catch(() => ({ data: [] })),
+    includeFinancialDocs
+      ? apiClient.get<{ data: BackendQuotation[] } | BackendQuotation[]>('/quotations', {
+          params: { limit: 100 },
+        })
+      : Promise.resolve(null),
+    includeFinancialDocs
+      ? apiClient.get<{ data: BackendInvoice[] } | BackendInvoice[]>('/invoices', {
+          params: { limit: 100 },
+        })
+      : Promise.resolve(null),
   ]);
 
   const projectMap = new Map<string, BackendProject>(
     projects.map((p) => [p.id, p])
   );
 
-  const rawQuotations: BackendQuotation[] = Array.isArray(quotationsRes.data)
-    ? quotationsRes.data
-    : (quotationsRes.data as { data: BackendQuotation[] })?.data || [];
+  const rawQuotations: BackendQuotation[] = quotationsRes
+    ? Array.isArray(quotationsRes.data)
+      ? quotationsRes.data
+      : (quotationsRes.data as { data: BackendQuotation[] })?.data ?? []
+    : [];
 
-  const rawInvoices: BackendInvoice[] = Array.isArray(invoicesRes.data)
-    ? invoicesRes.data
-    : (invoicesRes.data as { data: BackendInvoice[] })?.data || [];
+  const rawInvoices: BackendInvoice[] = invoicesRes
+    ? Array.isArray(invoicesRes.data)
+      ? invoicesRes.data
+      : (invoicesRes.data as { data: BackendInvoice[] })?.data ?? []
+    : [];
 
-  // Ambil data biaya produksi per proyek
-  const costLists = await mapWithConcurrency(projects, 6, async (project) => {
-    try {
-      const response = await apiClient.get<BackendProductionCost[]>(
-        `/production-costs/project/${project.id}`
-      );
-      const raw = Array.isArray(response.data)
-        ? response.data
-        : (response.data as { data: BackendProductionCost[] })?.data || [];
-      return raw.map((cost) => mapProductionCost(cost, project));
-    } catch {
-      return [];
-    }
-  });
+  const costLists = includeProductionCosts
+    ? await mapWithConcurrency(projects, 6, async (project) => {
+        const response = await apiClient.get<BackendProductionCost[]>(
+          `/production-costs/project/${project.id}`
+        );
+        const raw = Array.isArray(response.data)
+          ? response.data
+          : (response.data as { data: BackendProductionCost[] })?.data ?? [];
+        return raw.map((cost) => mapProductionCost(cost, project));
+      })
+    : [];
 
-  const quotationItems = rawQuotations.map((q) => {
-    const project = projectMap.get(q.projectId) || {
-      id: q.projectId,
-      name: q.project?.name || 'Project',
-    };
-    return mapQuotation(q, project);
-  });
+  const quotationItems = rawQuotations.map((q) =>
+    mapQuotation({ ...q, project: q.project ?? projectMap.get(q.projectId) ?? null })
+  );
 
-  const invoiceItems = rawInvoices.map((inv) => {
-    const project = projectMap.get(inv.projectId) || {
-      id: inv.projectId,
-      name: inv.project?.name || 'Project',
-    };
-    return mapInvoice(inv, project);
-  });
+  const invoiceItems = rawInvoices.map((inv) =>
+    mapInvoice({ ...inv, project: inv.project ?? projectMap.get(inv.projectId) ?? null })
+  );
 
   const documents = [
     ...costLists.flat(),
@@ -316,43 +338,26 @@ async function loadBackendItems(): Promise<ApplicationCostItem[]> {
 }
 
 export const applicationCostService = {
-  getAll: async (): Promise<ApplicationCostItem[]> => {
-    if (USE_MOCK) return cloneMock(getMockStore());
-    return loadBackendItems();
-  },
+  getAll: async (options?: {
+    includeFinancialDocs?: boolean;
+    includeProductionCosts?: boolean;
+  }): Promise<ApplicationCostItem[]> => loadBackendItems(options),
 
   getById: async (
     id: string,
     documentType?: ApplicationCostDocType
   ): Promise<ApplicationCostItem | null> => {
-    let item: ApplicationCostItem | null = null;
-    if (USE_MOCK) {
-      item = cloneMock(getMockStore().find((i) => i.id === id) ?? null);
-    } else if (documentType === 'Production Cost') {
-      item = (await loadBackendItems()).find((i) => i.id === id) ?? null;
-    } else if (documentType === 'Quotation') {
+    if (documentType === 'Quotation') {
       const response = await apiClient.get<BackendQuotation>(`/quotations/${id}`);
-      const projectResponse = await apiClient.get<BackendProject>(
-        `/projects/${response.data.projectId}`
-      );
-      item = mapQuotation(response.data, projectResponse.data);
-    } else if (documentType === 'Invoice') {
-      const response = await apiClient.get<BackendInvoice>(`/invoices/${id}`);
-      const projectResponse = await apiClient.get<BackendProject>(
-        `/projects/${response.data.projectId}`
-      );
-      item = mapInvoice(response.data, projectResponse.data);
-    } else {
-      item = (await loadBackendItems()).find((i) => i.id === id) ?? null;
+      return mapQuotation(response.data);
     }
 
-    if (item && typeof window !== 'undefined') {
-      const savedNote = localStorage.getItem(`app_cost_notes_${id}`);
-      if (savedNote) {
-        item.notes = savedNote;
-      }
+    if (documentType === 'Invoice') {
+      const response = await apiClient.get<BackendInvoice>(`/invoices/${id}`);
+      return mapInvoice(response.data);
     }
-    return item;
+
+    return (await loadBackendItems()).find((item) => item.id === id) ?? null;
   },
 
   updateStatus: async (
@@ -361,21 +366,6 @@ export const applicationCostService = {
     status: ApplicationCostStatus,
     notes?: string
   ): Promise<void> => {
-    if (notes !== undefined && typeof window !== 'undefined') {
-      localStorage.setItem(`app_cost_notes_${id}`, notes);
-    }
-
-    if (USE_MOCK) {
-      const item = getMockStore().find((record) => record.id === id);
-      if (!item) throw new Error(`Dokumen dengan id "${id}" tidak ditemukan.`);
-      item.status =
-        status === 'APPROVED' ? 'Approved' :
-        status === 'REJECTED' ? 'Revise' :
-        status;
-      item.notes = notes;
-      return;
-    }
-
     if (documentType === 'Production Cost') {
       if (status === 'APPROVED' || status === 'Approved') {
         await apiClient.patch(`/production-costs/${id}/approve`, { note: notes });

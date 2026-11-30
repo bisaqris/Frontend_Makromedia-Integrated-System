@@ -9,7 +9,7 @@ import Combobox from '@/components/ui/Combobox';
 import Button from '@/components/ui/Button';
 import DatePickerInput from '@/components/ui/DatePickerInput';
 import projectService from '@/lib/services/projectService';
-import { clientService } from '@/lib/services/clientService';
+import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { userService } from '@/lib/services/userService';
 import { ProjectCategory } from '@/types/project';
 import { ClientCompany, ClientPIC } from '@/types/client';
@@ -80,8 +80,8 @@ export default function AddProjectPage() {
 
     const loadReferenceData = async () => {
       const [companyList, picList, pmList] = await Promise.all([
-        clientService.getCompanies(),
-        clientService.getPICs(),
+        companyClientService.getCompanies(),
+        picClientService.getPICs(),
         userService.getProjectManagers(),
       ]);
 

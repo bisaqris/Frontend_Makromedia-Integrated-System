@@ -5,9 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { Download, Printer, Minus, Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
+import { getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
-import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
+import { cleanSignerName, invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import { ApplicationCostItem, CompanyProfile } from '@/types/application-cost';
 
 const formatRupiahWithSpace = (val: number) => {
@@ -22,48 +23,28 @@ export default function QuotationPreviewPage() {
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
 
   useEffect(() => {
-    // Immediately hydrate latest invoice settings on client mount
-    setInvoiceSetting(invoiceSettingService.getSetting());
-
-    let isMounted = true;
-    invoiceSettingService
-      .fetchFromBackend()
-      .then((fresh) => {
-        if (isMounted && fresh) {
-          setInvoiceSetting(fresh);
-        }
-      })
-      .catch(() => {});
-
-    const handleSettingUpdate = () => {
-      if (isMounted) {
-        setInvoiceSetting(invoiceSettingService.getSetting());
-      }
-    };
-    window.addEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-    window.addEventListener('storage', handleSettingUpdate);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-      window.removeEventListener('storage', handleSettingUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
     let isMounted = true;
 
-    Promise.all([applicationCostService.getById(id, 'Quotation'), companyService.getProfile()])
-      .then(([record, companyProfile]) => {
+    Promise.all([
+      applicationCostService.getById(id, 'Quotation'),
+      companyService.getProfile(),
+      invoiceSettingService.fetchFromBackend(),
+    ])
+      .then(([record, companyProfile, setting]) => {
         if (!isMounted) return;
         setItem(record);
         setProfile(companyProfile);
+        setInvoiceSetting(setting);
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data quotation dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -151,6 +132,21 @@ export default function QuotationPreviewPage() {
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
 
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!item) {
     return (
       <div className="space-y-6 pb-16">
@@ -166,13 +162,9 @@ export default function QuotationPreviewPage() {
     );
   }
 
-  const rawSignerName = invoiceSetting.signerName || item.projectOfficer || 'Budi Santoso';
-  const signerName = rawSignerName.replace(/\s*\([^)]*\)/g, '').trim();
-  const signerPosition = invoiceSetting.signerPosition || 'Sales Manager';
-  const signatureUrl =
-    invoiceSetting.signerSignatureUrl !== undefined && invoiceSetting.signerSignatureUrl !== ''
-      ? invoiceSetting.signerSignatureUrl
-      : (item.signatureUrl || '');
+  const signerName = cleanSignerName(invoiceSetting.signerName || '');
+  const signerPosition = invoiceSetting.signerPosition || '';
+  const signatureUrl = invoiceSetting.signerSignatureUrl || '';
 
   const contractVal = item.contractValue ?? 0;
   const lineItems = item.lineItems ?? [];
@@ -185,9 +177,9 @@ export default function QuotationPreviewPage() {
     ? item.pph
     : (subTotal * effectivePphPercent) / 100;
   const grandTotal = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
-  const bankAccounts = (invoiceSetting.bankAccounts && invoiceSetting.bankAccounts.length > 0)
-    ? invoiceSetting.bankAccounts
-    : (item.bankAccounts || []);
+  const bankAccounts = invoiceSetting.bankAccounts ?? [];
+  const termsList = invoiceSetting.termsOfCondition ?? [];
+  const paymentInstruction = invoiceSetting.paymentInstruction || '';
 
   return (
     <div className="space-y-6 pb-16">
@@ -468,48 +460,6 @@ export default function QuotationPreviewPage() {
               </div>
             </div>
 
-            {/* Table 2: RINCIAN PEKERJAAN (FULL PRODUCTION PACKAGE) */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-              <h4 className="text-xs font-bold text-blue-600 tracking-wider uppercase">
-                RINCIAN PEKERJAAN
-              </h4>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[650px] text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="py-2 px-3">Item / Jenis Pekerjaan</th>
-                      <th className="py-2 px-3">Deskripsi</th>
-                      <th className="py-2 px-3 text-center">Harga Satuan</th>
-                      <th className="py-2 px-3 text-center">Jumlah</th>
-                      <th className="py-2 px-3 text-center">Freq</th>
-                      <th className="py-2 px-3 text-center">Durasi</th>
-                      <th className="py-2 px-3 text-center">Sub Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    <tr className="align-top">
-                      <td className="py-2.5 px-3 font-normal text-slate-800">
-                        Full Production Package
-                        <span className="block text-[11px] text-slate-400 font-normal">
-                          {item.projectName}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">{item.venue || '-'}</td>
-                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                        {formatRupiahWithSpace(grandTotal)}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">1</td>
-                      <td className="py-2.5 px-3 text-center">1</td>
-                      <td className="py-2.5 px-3 text-center">{lineItems.length} item</td>
-                      <td className="py-2.5 px-3 text-center font-normal whitespace-nowrap">
-                        {formatRupiahWithSpace(grandTotal)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
             {/* Totals Section Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
               <div className="space-y-1.5 border-b border-slate-200 pb-2.5 text-xs">
@@ -541,12 +491,9 @@ export default function QuotationPreviewPage() {
                   TERM OF CONDITION
                 </h4>
                 <ol className="list-decimal list-inside text-slate-600 space-y-0.5">
-                  <li>
-                    Penawaran ini masih bersifat <strong className="font-bold text-slate-800">customize</strong>, dapat berubah sesuai kebutuhan selama project berlangsung
-                  </li>
-                  <li>
-                    Kesepakatan nilai kontrak dapat dikomunikasikan dengan pihak {profile?.name || '-'}
-                  </li>
+                  {termsList.map((term, index) => (
+                    <li key={index}>{term}</li>
+                  ))}
                 </ol>
               </div>
 
@@ -554,18 +501,9 @@ export default function QuotationPreviewPage() {
                 <h4 className="font-bold text-slate-800 tracking-wider uppercase text-[11px]">
                   SISTEM PEMBAYARAN
                 </h4>
-                <ol className="list-decimal list-inside text-slate-600 space-y-0.5">
-                  <li>
-                    Demi kelancaran produksi, kami mewajibkan <strong className="font-bold text-slate-800">Deposit / Down Payment (DP)</strong> sesuai kesepakatan dengan PIC {profile?.name || '-'} dengan due date <strong className="font-bold text-slate-800">H-1 sebelum event</strong>
-                  </li>
-                  <li>
-                    Pembayaran / pelunasan <strong className="font-bold text-slate-800">14 hari kalender</strong> sejak invoice kami kirim (invoice kami kirim setelah seluruh pekerjaan selesai kami lakukan)
-                  </li>
-                  <li>
-                    Segala hal yang berkaitan dengan term & condition tambahan dapat didiskusikan lebih
-                    lanjut dengan PIC {profile?.name || '-'}
-                  </li>
-                </ol>
+                {paymentInstruction && (
+                  <p className="text-slate-600 leading-relaxed">{paymentInstruction}</p>
+                )}
               </div>
             </div>
 
@@ -591,25 +529,16 @@ export default function QuotationPreviewPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="bg-white rounded-xl border border-slate-200 p-4 text-center space-y-2">
                 {/* 1. Name at top */}
-                <p className="font-bold text-slate-800 text-sm">{signerName}</p>
+                <p className="font-bold text-slate-800 text-sm">{signerName || '-'}</p>
 
-                {/* 2. Signature Graphic / Custom Signature Image (dynamic placeholder) */}
+                {/* 2. Signature image from invoice settings */}
                 <div className="h-14 flex items-center justify-center">
-                  {signatureUrl ? (
+                  {signatureUrl && (
                     <img
                       src={signatureUrl}
                       alt="Tanda Tangan"
                       className="max-h-12 w-auto object-contain"
                     />
-                  ) : (
-                    <svg className="w-24 h-10 text-slate-800 stroke-current fill-none" viewBox="0 0 100 40">
-                      <path
-                        d="M10,25 C25,5 35,35 45,15 C55,-5 65,30 85,20 C70,40 50,30 30,35"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
                   )}
                 </div>
 
@@ -619,7 +548,7 @@ export default function QuotationPreviewPage() {
                 {/* 4. Horizontal Line between Best Regard and Position Title */}
                 <div className="border-t border-slate-300 pt-1">
                   {/* 5. Position Title */}
-                  <p className="font-bold text-slate-800 text-xs">{signerPosition}</p>
+                  <p className="font-bold text-slate-800 text-xs">{signerPosition || '-'}</p>
                 </div>
               </div>
 

@@ -34,9 +34,15 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   useEffect(() => {
     const fetchProject = async () => {
       setIsLoading(true);
-      const data = await projectService.getProjectById(id);
-      setProject(data);
-      setIsLoading(false);
+      try {
+        const data = await projectService.getProjectById(id);
+        setProject(data);
+      } catch (error) {
+        showToast.error(error instanceof Error ? error.message : 'Gagal memuat detail proyek.');
+        setProject(null);
+      } finally {
+        setIsLoading(false);
+      }
     };
 
     fetchProject();

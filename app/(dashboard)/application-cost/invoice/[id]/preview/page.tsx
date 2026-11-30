@@ -5,9 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { Download, Printer, Minus, Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
+import { getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
-import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
+import { cleanSignerName, invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import { ApplicationCostItem, CompanyProfile } from '@/types/application-cost';
 
 const formatRupiahWithSpace = (val: number) => {
@@ -22,48 +23,28 @@ export default function InvoicePreviewPage() {
 
   const [item, setItem] = useState<ApplicationCostItem | null>(null);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
 
   useEffect(() => {
-    // Immediately hydrate latest invoice settings on client mount
-    setInvoiceSetting(invoiceSettingService.getSetting());
-
-    let isMounted = true;
-    invoiceSettingService
-      .fetchFromBackend()
-      .then((fresh) => {
-        if (isMounted && fresh) {
-          setInvoiceSetting(fresh);
-        }
-      })
-      .catch(() => {});
-
-    const handleSettingUpdate = () => {
-      if (isMounted) {
-        setInvoiceSetting(invoiceSettingService.getSetting());
-      }
-    };
-    window.addEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-    window.addEventListener('storage', handleSettingUpdate);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
-      window.removeEventListener('storage', handleSettingUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
     let isMounted = true;
 
-    Promise.all([applicationCostService.getById(id, 'Invoice'), companyService.getProfile()])
-      .then(([record, companyProfile]) => {
+    Promise.all([
+      applicationCostService.getById(id, 'Invoice'),
+      companyService.getProfile(),
+      invoiceSettingService.fetchFromBackend(),
+    ])
+      .then(([record, companyProfile, setting]) => {
         if (!isMounted) return;
         setItem(record);
         setProfile(companyProfile);
+        setInvoiceSetting(setting);
       })
-      .catch(() => {
-        if (isMounted) setItem(null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLoadError(getApiErrorMessage(err, 'Gagal memuat data invoice dari backend.'));
+        setItem(null);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -154,6 +135,21 @@ export default function InvoicePreviewPage() {
 
   if (isLoading) return <div className="p-8 text-center text-slate-500">Loading data...</div>;
 
+  if (loadError) {
+    return (
+      <div className="space-y-6 pb-16">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 shadow-2xs text-center text-slate-600">
+          {loadError}
+        </div>
+        <div className="flex items-center justify-start">
+          <Button type="button" variant="outline" size="md" onClick={handleCancel}>
+            Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!item) {
     return (
       <div className="space-y-6 pb-16">
@@ -169,13 +165,9 @@ export default function InvoicePreviewPage() {
     );
   }
 
-  const rawSignerName = invoiceSetting.signerName || item.projectOfficer || 'Budi Santoso';
-  const signerName = rawSignerName.replace(/\s*\([^)]*\)/g, '').trim();
-  const signerPosition = invoiceSetting.signerPosition || 'Penanggung Jawab';
-  const signatureUrl =
-    invoiceSetting.signerSignatureUrl !== undefined && invoiceSetting.signerSignatureUrl !== ''
-      ? invoiceSetting.signerSignatureUrl
-      : (item.signatureUrl || '');
+  const signerName = cleanSignerName(invoiceSetting.signerName || '');
+  const signerPosition = invoiceSetting.signerPosition || '';
+  const signatureUrl = invoiceSetting.signerSignatureUrl || '';
   const lineItems = item.lineItems ?? [];
   const subTotal = lineItems.reduce((sum, lineItem) => sum + lineItem.subTotal, 0);
   const discountPercent = item.discountPercent ?? 0;
@@ -188,12 +180,8 @@ export default function InvoicePreviewPage() {
   const calculatedContractAmount = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
   const previousPayment = item.previousPayment ?? 0;
   const invoiceAmount = Math.max(0, calculatedContractAmount - previousPayment);
-  const bankAccounts = (invoiceSetting.bankAccounts && invoiceSetting.bankAccounts.length > 0)
-    ? invoiceSetting.bankAccounts
-    : (item.bankAccounts || []);
-  const termsList = (invoiceSetting.termsOfCondition && invoiceSetting.termsOfCondition.length > 0)
-    ? invoiceSetting.termsOfCondition
-    : (item.termsOfCondition || []);
+  const bankAccounts = invoiceSetting.bankAccounts ?? [];
+  const termsList = invoiceSetting.termsOfCondition ?? [];
   const paymentInstruction = invoiceSetting.paymentInstruction || item.paymentInstruction || '';
 
   return (
@@ -383,8 +371,8 @@ export default function InvoicePreviewPage() {
                     Bill From
                   </span>
                   <h3 className="text-sm sm:text-base font-bold text-slate-800">{profile?.name || '-'}</h3>
-                  <p className="text-xs font-bold text-[#0066ff]">{signerName}</p>
-                  <p className="text-[11px] text-slate-400 font-normal">{signerPosition}</p>
+                  <p className="text-xs font-bold text-[#0066ff]">{signerName || '-'}</p>
+                  <p className="text-[11px] text-slate-400 font-normal">{signerPosition || '-'}</p>
                   <p className="text-xs text-slate-500 font-normal">{profile?.address || '-'}</p>
                   <p className="text-xs text-slate-500 font-normal">{profile?.email || '-'}</p>
                 </div>
@@ -596,27 +584,18 @@ export default function InvoicePreviewPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="bg-white rounded-xl border border-slate-200 p-4 text-center space-y-2">
-                <p className="font-bold text-slate-800 text-sm">{signerName}</p>
+                <p className="font-bold text-slate-800 text-sm">{signerName || '-'}</p>
                 <div className="h-14 flex items-center justify-center">
-                  {signatureUrl ? (
+                  {signatureUrl && (
                     <img
                       src={signatureUrl}
                       alt="Tanda tangan"
                       className="max-h-12 w-auto object-contain"
                     />
-                  ) : (
-                    <svg className="w-24 h-10 text-slate-800 stroke-current fill-none" viewBox="0 0 100 40">
-                      <path
-                        d="M10,25 C25,5 35,35 45,15 C55,-5 65,30 85,20 C70,40 50,30 30,35"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
                   )}
                 </div>
                 <div className="border-t border-slate-300 pt-1">
-                  <p className="text-slate-700 font-medium text-xs">{signerPosition}</p>
+                  <p className="text-slate-700 font-medium text-xs">{signerPosition || '-'}</p>
                 </div>
               </div>
               {profile?.instagram || profile?.tagline ? (

@@ -54,10 +54,15 @@ export interface ApplicationCostBankAccount {
 export interface CompanyProfile {
   name: string; // e.g. Makromedia Visual
   legalName: string; // e.g. C.V Makromedia Visual
-  tagline: string; // e.g. Makromedia Visual Creative
-  instagram: string; // e.g. @makromedia.visual
+  tagline: string; // empty when not provided by backend
+  instagram: string; // empty when not provided by backend
   address: string; // e.g. Malang, Jawa Timur
   email: string; // e.g. makromedia@gmail.com
+  phone?: string;
+  website?: string;
+  npwp?: string;
+  logoUrl?: string;
+  bankAccounts?: ApplicationCostBankAccount[];
 }
 
 export interface ApplicationCostItem {

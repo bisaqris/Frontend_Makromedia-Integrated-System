@@ -1,278 +1,66 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import AddressRegionFields from '@/components/shared/AddressRegionFields';
-import CountrySelect from '@/components/shared/CountrySelect';
+import { ArrowLeft, Building2 } from 'lucide-react';
+import { useState } from 'react';
+import { companyClientService } from '@/lib/services/clientService';
 import { showToast } from '@/components/ui/Toast';
-import { clientService } from '@/lib/services/clientService';
 
-export default function AddCompanyClientPage() {
-  const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+export default function NewCompanyClientPage() {
+    const router = useRouter();
+    const [saving, setSaving] = useState(false);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    country: 'Indonesia',
-    province: '',
-    city: '',
-    subdistrict: '',
-    village: '',
-    postalCode: '',
-    companyAddress: '',
-  });
+    const handleSubmit = async (formData: FormData) => {
+        setSaving(true);
+        try {
+            const payload = {
+                name: String(formData.get('name') || '').trim(),
+                address: String(formData.get('address') || '').trim(),
+                phone: String(formData.get('phone') || '').trim(),
+                email: String(formData.get('email') || '').trim(),
+                npwp: String(formData.get('npwp') || '').trim(),
+            };
+            const created = await companyClientService.create(payload);
+            showToast.success('Klien perusahaan berhasil ditambahkan');
+            router.push(`/clients/company/${created.id}`);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Gagal menyimpan klien';
+            showToast.error(message);
+        } finally {
+            setSaving(false);
+        }
+    };
 
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
-    if (name === 'phone') {
-      const digits = value.replace(/\D/g, '');
-      setFormData((prev) => ({ ...prev, phone: digits }));
-      if (errors.phone) {
-        setErrors((prev) => ({ ...prev, phone: '' }));
-      }
-      return;
-    }
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (errors[name]) {
-      setErrors((prev) => ({ ...prev, [name]: '' }));
-    }
-  };
-
-  const handleRegionChange = (values: Partial<typeof formData>) => {
-    setFormData((prev) => ({ ...prev, ...values }));
-    setErrors((prev) => {
-      const next = { ...prev };
-      for (const key of Object.keys(values) as (keyof typeof formData)[]) {
-        if (next[key]) next[key] = '';
-      }
-      return next;
-    });
-  };
-
-  const validate = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!formData.name.trim()) {
-      newErrors.name = 'Nama perusahaan (Company Name) wajib diisi.';
-    }
-    if (!formData.phone.trim()) {
-      newErrors.phone = 'Nomor telepon wajib diisi.';
-    } else if (!/^\d+$/.test(formData.phone.trim())) {
-      newErrors.phone = 'Nomor telepon harus berupa angka.';
-    } else if (formData.phone.trim().length < 10) {
-      newErrors.phone = 'Nomor telepon minimal 10 digit angka.';
-    }
-
-    if (!formData.email.trim()) {
-      newErrors.email = 'Company Email wajib diisi.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      newErrors.email = 'Format email tidak valid (contoh: user@gmail.com).';
-    }
-
-    if (!formData.country) newErrors.country = 'Country (Negara) wajib dipilih.';
-    if (!formData.province) newErrors.province = 'Province / State wajib dipilih.';
-    if (!formData.city) newErrors.city = 'City wajib dipilih.';
-    if (formData.country === 'Indonesia') {
-      if (!formData.subdistrict) newErrors.subdistrict = 'Subdistrict (Kecamatan) wajib dipilih.';
-      if (!formData.village) newErrors.village = 'Village (Kelurahan) wajib dipilih.';
-    }
-    if (!formData.postalCode.trim()) newErrors.postalCode = 'Postal Code wajib diisi.';
-
-    if (!formData.companyAddress.trim()) {
-      newErrors.companyAddress = 'Company Address (Alamat Perusahaan) wajib diisi.';
-    }
-
-    setErrors(newErrors);
-
-    if (Object.keys(newErrors).length > 0) {
-      showToast.error('Mohon lengkapi seluruh field wajib (*)');
-      return false;
-    }
-
-    return true;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validate()) return;
-
-    setIsSubmitting(true);
-    try {
-      await clientService.createCompany({
-        name: formData.name.trim(),
-        phone: formData.phone.trim(),
-        email: formData.email.trim(),
-        country: formData.country,
-        province: formData.province,
-        city: formData.city,
-        subdistrict: formData.subdistrict || '-',
-        village: formData.village || '-',
-        postalCode: formData.postalCode.trim(),
-        address: formData.companyAddress.trim(),
-      });
-
-      showToast.success(`Company Client "${formData.name.trim()}" berhasil ditambahkan!`);
-      router.push('/clients/company');
-    } catch {
-      showToast.error('Gagal menyimpan Company Client.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="max-w-5xl mx-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-gray-900">Add New Company Client</h1>
-        <p className="text-sm text-gray-400">Add new Company Client</p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="bg-white border border-gray-100 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-          <h2 className="text-base font-bold text-blue-600">New Company Client</h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            <div className="md:col-span-12">
-              <label htmlFor="name" className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Company Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="name"
-                name="name"
-                value={formData.name}
-                onChange={handleInputChange}
-                placeholder="Company Name"
-                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none transition-colors ${
-                  errors.name ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-primary'
-                }`}
-              />
-              {errors.name && <p className="text-xs text-red-500 font-medium mt-1">{errors.name}</p>}
+    return (
+        <div className="space-y-6">
+            <Link href="/clients/company" className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800"><ArrowLeft size={16}/> Kembali ke Daftar</Link>
+            <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center"><Building2 size={22}/></div>
+                <div><h1 className="text-2xl font-bold text-slate-900">Tambah Klien Perusahaan</h1><p className="text-sm text-slate-500">Lengkapi data perusahaan klien</p></div>
             </div>
-
-            <div className="md:col-span-6">
-              <label htmlFor="phone" className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Phone Number <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                inputMode="numeric"
-                id="phone"
-                name="phone"
-                value={formData.phone}
-                onChange={handleInputChange}
-                placeholder="08..."
-                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none transition-colors ${
-                  errors.phone ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-primary'
-                }`}
-              />
-              {errors.phone && <p className="text-xs text-red-500 font-medium mt-1">{errors.phone}</p>}
-            </div>
-
-            <div className="md:col-span-6">
-              <label htmlFor="email" className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Company Email <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                value={formData.email}
-                onChange={handleInputChange}
-                placeholder="username@gmail.com"
-                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none transition-colors ${
-                  errors.email ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-primary'
-                }`}
-              />
-              {errors.email && <p className="text-xs text-red-500 font-medium mt-1">{errors.email}</p>}
-            </div>
-
-            <CountrySelect
-              value={formData.country}
-              onChange={(val) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  country: val,
-                  province: '',
-                  city: '',
-                  subdistrict: val.toLowerCase() === 'indonesia' ? '' : '-',
-                  village: val.toLowerCase() === 'indonesia' ? '' : '-',
-                }));
-                if (errors.country) setErrors((prev) => ({ ...prev, country: '' }));
-              }}
-              error={errors.country}
-              className="md:col-span-6"
-            />
-
-            {/* Wilayah berjenjang: Indonesia (wilayah.id) atau Global (country-state-city) */}
-            <AddressRegionFields
-              country={formData.country}
-              value={formData}
-              onChange={handleRegionChange}
-              fieldClassName="md:col-span-6"
-              errors={errors}
-            />
-
-            <div className="md:col-span-6">
-              <label htmlFor="postalCode" className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Postal Code <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="postalCode"
-                name="postalCode"
-                value={formData.postalCode}
-                onChange={handleInputChange}
-                placeholder="Postal Code"
-                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none transition-colors ${
-                  errors.postalCode ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-primary'
-                }`}
-              />
-              {errors.postalCode && <p className="text-xs text-red-500 font-medium mt-1">{errors.postalCode}</p>}
-            </div>
-
-            <div className="md:col-span-12">
-              <label htmlFor="companyAddress" className="text-xs font-semibold text-slate-700 block mb-1.5">
-                Company Address <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="companyAddress"
-                name="companyAddress"
-                value={formData.companyAddress}
-                onChange={handleInputChange}
-                placeholder="Jl. Simpang Sulfat..."
-                className={`w-full h-[42px] px-3.5 py-2 border rounded-xl text-xs sm:text-sm focus:outline-none transition-colors ${
-                  errors.companyAddress ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-primary'
-                }`}
-              />
-              {errors.companyAddress && <p className="text-xs text-red-500 font-medium mt-1">{errors.companyAddress}</p>}
-            </div>
-          </div>
+            <form action={handleSubmit} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <Field label="Nama Perusahaan" name="name" placeholder="PT Contoh" required/>
+                    <Field label="Email" name="email" type="email" placeholder="company@example.com"/>
+                    <Field label="No. Telepon" name="phone" placeholder="021-xxxx"/>
+                    <Field label="NPWP" name="npwp" placeholder="00.000.000.0-000.000"/>
+                    <div className="md:col-span-2"><Field label="Alamat" name="address" placeholder="Alamat lengkap"/></div>
+                </div>
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                    <Link href="/clients/company" className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Batal</Link>
+                    <button type="submit" disabled={saving} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50">{saving ? 'Menyimpan...' : 'Simpan Klien'}</button>
+                </div>
+            </form>
         </div>
+    );
+}
 
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <button
-            type="button"
-            onClick={() => router.push('/clients/company')}
-            className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 text-xs sm:text-sm font-semibold transition cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="px-6 py-2.5 bg-primary text-white rounded-xl hover:bg-primary-700 text-xs sm:text-sm font-semibold transition disabled:opacity-50 cursor-pointer shadow-xs"
-          >
-            {isSubmitting ? 'Saving...' : 'Submit'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+function Field({label, name, type = 'text', placeholder, required}: {label: string; name: string; type?: string; placeholder?: string; required?: boolean}) {
+    return (
+        <label className="block space-y-1.5">
+            <span className="text-xs font-semibold text-slate-600">{label}</span>
+            <input name={name} type={type} placeholder={placeholder} required={required} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"/>
+        </label>
+    );
 }
