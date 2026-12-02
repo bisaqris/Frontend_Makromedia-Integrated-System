@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, X, Search, Check, Eye, EyeOff, Camera, Trash2 } from 'lucide-react';
+import { ChevronDown, X, Search, Check, Eye, EyeOff, Camera, Trash2, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -54,6 +54,8 @@ export default function ProfilePage() {
   const [positionsList, setPositionsList] = useState<Position[]>([]);
   const [skillsList, setSkillsList] = useState<Skill[]>([]);
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Simpan data awal untuk tombol Cancel
   const [initialFormData, setInitialFormData] = useState<typeof formData | null>(null);
@@ -140,9 +142,13 @@ export default function ProfilePage() {
       setInitialFormData(loadedForm);
     };
 
-    loadData().catch(() => {
-      showToast.error('Gagal memuat data profil.');
-    });
+    loadData()
+      .catch(() => {
+        showToast.error('Gagal memuat data profil.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingProfile(false);
+      });
 
     return () => {
       isMounted = false;
@@ -311,6 +317,7 @@ export default function ProfilePage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateProfile()) return;
+    setIsSavingProfile(true);
     try {
       // Cari positionId berdasarkan nama posisi yang dipilih
       const trimmedPosition = formData.position.trim();
@@ -397,6 +404,8 @@ export default function ProfilePage() {
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         (err instanceof Error ? err.message : 'Gagal memperbarui profil.');
       showToast.error(msg);
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
@@ -445,6 +454,15 @@ export default function ProfilePage() {
     showToast.info('Batal mengedit profil.');
     router.push('/dashboard');
   };
+
+  if (isLoadingProfile) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-slate-500">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        Memuat data profil...
+      </div>
+    );
+  }
 
   return (
     <>
@@ -809,6 +827,7 @@ export default function ProfilePage() {
           type="submit"
           variant="primary"
           size="md"
+          isLoading={isSavingProfile}
           className="min-w-[130px] sm:min-w-[150px] px-8 bg-[#0066ff] hover:bg-blue-700 text-white font-semibold rounded-xl"
         >
           Save

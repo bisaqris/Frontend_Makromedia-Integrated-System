@@ -53,6 +53,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const [status, setStatus] = useState<'TODO' | 'IN_PROGRESS' | 'DONE'>('TODO');
   const [titleError, setTitleError] = useState('');
   const [dueDateError, setDueDateError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // React 19 / Next 16 clean prop sync during render
   const [prevEditTask, setPrevEditTask] = useState<ProjectTask | undefined>(undefined);
@@ -110,6 +111,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     try {
       await onSave({
         title: title.trim(),
@@ -122,6 +124,8 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
       onClose();
     } catch {
       // The caller reports the API error; keep the entered values available for retry.
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -234,10 +238,10 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>
-          <Button type="submit" variant="primary" size="sm">
+          <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
             {isEditing ? 'Simpan Perubahan' : 'Tambah Task'}
           </Button>
         </div>

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Eye, ChevronDown, ArrowLeft, ArrowRight, Search } from 'lucide-react';
+import { Eye, ChevronDown, ArrowLeft, ArrowRight, Search, Loader2 } from 'lucide-react';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 import { showToast } from '@/components/ui/Toast';
@@ -53,6 +53,7 @@ export default function ApplicationCostPage() {
       })
       .then((data) => {
         if (!isMounted) return;
+        setLoadError(false);
         setItems(data);
         setIsLoading(false);
       })
@@ -140,12 +141,21 @@ export default function ApplicationCostPage() {
         <ErrorState
           title="Gagal Memuat Dokumen Application Cost"
           message="Tidak dapat mengambil daftar dokumen pengajuan dari server backend. Pastikan server backend sedang aktif."
-          onRetry={loadData}
+          onRetry={() => {
+            setIsLoading(true);
+            loadData();
+          }}
           isRetrying={isLoading}
         />
       ) : (
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-8 shadow-2xs space-y-6">
-        
+        {isLoading && (
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-3 text-xs font-medium text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            Memuat data application cost...
+          </div>
+        )}
+
         {/* Controls: Search & Filters */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="relative w-full md:w-80">

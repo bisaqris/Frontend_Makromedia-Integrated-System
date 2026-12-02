@@ -38,6 +38,7 @@ export default function PositionsPage() {
   // Form & Editing States
   const [editingPosition, setEditingPosition] = useState<Position | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
@@ -134,7 +135,7 @@ export default function PositionsPage() {
         toast.success('Position baru berhasil ditambahkan');
       }
       handleReset();
-      fetchPositions();
+      await fetchPositions();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Terjadi kesalahan'));
     } finally {
@@ -144,6 +145,7 @@ export default function PositionsPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deletingPosition) return;
+    setIsDeleting(true);
     try {
       await positionService.delete(deletingPosition.id);
       toast.success('Position berhasil dihapus');
@@ -151,10 +153,11 @@ export default function PositionsPage() {
       if (editingPosition?.id === deletingPosition.id) {
         handleReset();
       }
-      fetchPositions();
+      await fetchPositions();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Gagal menghapus position'));
     } finally {
+      setIsDeleting(false);
       setIsDeleteOpen(false);
       setDeletingPosition(null);
     }
@@ -489,6 +492,7 @@ export default function PositionsPage() {
         title="Hapus Position"
         message={`Apakah Anda yakin ingin menghapus position "${deletingPosition?.name}"?`}
         confirmText="Hapus"
+        isLoading={isDeleting}
       />
     </div>
   );

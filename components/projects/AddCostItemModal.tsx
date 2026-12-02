@@ -25,6 +25,8 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
   editItem,
 }) => {
   const [masterCategories, setMasterCategories] = useState<string[]>([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(isOpen);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -35,6 +37,9 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
         })
         .catch((error) => {
           showToast.error(error instanceof Error ? error.message : 'Gagal memuat kategori biaya.');
+        })
+        .finally(() => {
+          setIsLoadingCategories(false);
         });
     }
   }, [isOpen]);
@@ -65,9 +70,11 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
 
   // Reset/sync form values when modal opens or editItem changes during render
   if (isOpen !== prevIsOpen || editItem !== prevEditItem) {
+    const isOpening = isOpen && !prevIsOpen;
     setPrevIsOpen(isOpen);
     setPrevEditItem(editItem);
     if (isOpen) {
+      if (isOpening) setIsLoadingCategories(true);
       setErrors({});
       if (editItem) {
         setCategory(editItem.category || '');
@@ -125,6 +132,7 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     try {
       await onSave({
         category: finalCategory,
@@ -140,6 +148,8 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
       onClose();
     } catch {
       // The caller reports the API error; keep the entered values available for retry.
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -155,8 +165,15 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
             setCategory(e.target.value);
             setErrors((prev) => ({ ...prev, category: '' }));
           }}
-          placeholder={categoryOptions.length === 0 ? 'Belum ada kategori biaya' : 'Pilih kategori...'}
+          placeholder={
+            isLoadingCategories
+              ? 'Memuat kategori biaya...'
+              : categoryOptions.length === 0
+                ? 'Belum ada kategori biaya'
+                : 'Pilih kategori...'
+          }
           options={categoryOptions}
+          disabled={isLoadingCategories || isSubmitting}
           error={errors.category}
           helperText={
             categoryOptions.length === 0
@@ -236,10 +253,10 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>
-          <Button variant="primary" size="sm" onClick={handleSubmit}>
+          <Button variant="primary" size="sm" onClick={handleSubmit} isLoading={isSubmitting}>
             {editItem ? 'Simpan Perubahan' : 'Tambah Item'}
           </Button>
         </div>

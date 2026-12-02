@@ -3,6 +3,7 @@ import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { SidebarProvider } from '@/context/SidebarContext';
 import { ToastProvider } from '@/components/ui/Toast';
+import GlobalApiLoading from '@/components/layout/GlobalApiLoading';
 import localFont from 'next/font/local';
 
 const overused = localFont({
@@ -26,6 +27,7 @@ export default function RootLayout({
       <body className="min-h-full bg-white text-slate-900">
         <AuthProvider>
           <SidebarProvider>
+            <GlobalApiLoading />
             <ToastProvider />
             {children}
           </SidebarProvider>

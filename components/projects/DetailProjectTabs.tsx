@@ -36,6 +36,7 @@ import {
   Clock,
   AlertTriangle,
   Lock,
+  Loader2,
 } from 'lucide-react';
 
 const formatRupiah = (val: number) => {
@@ -209,6 +210,16 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   };
 
   const [assigneeOptions, setAssigneeOptions] = useState<Array<{ id: string; name: string; role?: string }>>([]);
+  const [isLoadingAssignees, setIsLoadingAssignees] = useState(true);
+  const [isLoadingLinks, setIsLoadingLinks] = useState(true);
+  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
+  const [isLoadingCosts, setIsLoadingCosts] = useState(true);
+  const [isLoadingPayments, setIsLoadingPayments] = useState(true);
+  const [isLoadingInvoiceSetting, setIsLoadingInvoiceSetting] = useState(true);
+  const [isDeletingLinkId, setIsDeletingLinkId] = useState<string | null>(null);
+  const [isTogglingTaskId, setIsTogglingTaskId] = useState<string | null>(null);
+  const [isDeletingTask, setIsDeletingTask] = useState(false);
+  const [isDeletingCostItem, setIsDeletingCostItem] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -225,6 +236,8 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       }
     }).catch((error) => {
       showToast.error(error instanceof Error ? error.message : 'Gagal memuat daftar PIC task.');
+    }).finally(() => {
+      if (isMounted) setIsLoadingAssignees(false);
     });
     return () => { isMounted = false; };
   }, []);
@@ -277,6 +290,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat pengaturan invoice.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingInvoiceSetting(false);
       });
 
     const handleSettingUpdate = () => {
@@ -353,6 +369,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat link proyek.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingLinks(false);
       });
     return () => {
       isMounted = false;
@@ -368,6 +387,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat task proyek.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingTasks(false);
       });
     return () => {
       isMounted = false;
@@ -383,6 +405,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat production cost.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingCosts(false);
       });
     projectWorkflowService
       .getPayments(project.id)
@@ -391,6 +416,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat riwayat pembayaran.');
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingPayments(false);
       });
     return () => {
       isMounted = false;
@@ -470,12 +498,15 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   };
 
   const handleDeleteLink = async (linkId: string) => {
+    setIsDeletingLinkId(linkId);
     try {
       await projectWorkflowService.deleteLink(project.id, linkId);
       setProjectLinks((prev) => prev.filter((l) => l.id !== linkId));
       showToast.success('Link berhasil dihapus.');
     } catch (error) {
       showToast.error(error instanceof Error ? error.message : 'Gagal menghapus link.');
+    } finally {
+      setIsDeletingLinkId(null);
     }
   };
 
@@ -501,6 +532,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
     const status: ProjectTask['status'] = task.status === 'DONE' ? 'TODO' : 'DONE';
+    setIsTogglingTaskId(taskId);
     try {
       const savedTask = await projectWorkflowService.updateTaskProgress(
         taskId,
@@ -510,6 +542,8 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       showToast.info('Status task diperbarui.');
     } catch (error) {
       showToast.error(error instanceof Error ? error.message : 'Gagal memperbarui status task.');
+    } finally {
+      setIsTogglingTaskId(null);
     }
   };
 
@@ -534,6 +568,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const handleDeleteTask = async () => {
     if (!deleteTaskId || !canManageTasks) return;
+    setIsDeletingTask(true);
     try {
       await projectWorkflowService.deleteTask(deleteTaskId);
       setTasks((prev) => prev.filter((task) => task.id !== deleteTaskId));
@@ -541,6 +576,8 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       showToast.success('Task berhasil dihapus.');
     } catch (error) {
       showToast.error(error instanceof Error ? error.message : 'Gagal menghapus task.');
+    } finally {
+      setIsDeletingTask(false);
     }
   };
 
@@ -574,6 +611,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const handleDeleteCostItem = async () => {
     if (!deleteCostItemId || !canManageProductionCost) return;
+    setIsDeletingCostItem(true);
     try {
       await projectWorkflowService.deleteProductionCost(deleteCostItemId);
       setCostItems((prev) => prev.filter((item) => item.id !== deleteCostItemId));
@@ -581,6 +619,8 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       showToast.success('Item berhasil dihapus.');
     } catch (error) {
       showToast.error(error instanceof Error ? error.message : 'Gagal menghapus production cost.');
+    } finally {
+      setIsDeletingCostItem(false);
     }
   };
 
@@ -743,9 +783,23 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const completedTasksCount = tasks.filter((t) => t.status === 'DONE').length;
   const totalTasksCount = tasks.length;
   const taskProgressPercent = totalTasksCount ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
+  const isLoadingDetails =
+    isLoadingAssignees ||
+    isLoadingLinks ||
+    isLoadingTasks ||
+    isLoadingCosts ||
+    isLoadingPayments ||
+    isLoadingInvoiceSetting;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs overflow-hidden space-y-6">
+      {isLoadingDetails && (
+        <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-3 text-xs font-medium text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          Memuat detail proyek...
+        </div>
+      )}
+
       {isProjectDone && (
         <div className="flex items-center gap-2.5 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-600 mb-6">
           <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-200 text-slate-700 uppercase tracking-wider">
@@ -899,6 +953,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                     type="button"
                     variant="primary"
                     size="sm"
+                    isLoading={isSubmittingLink}
                     disabled={isSubmittingLink}
                     onClick={handleAddLink}
                     className="text-xs py-1 px-3 bg-blue-600"
@@ -959,6 +1014,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         type="button"
                         variant="primary"
                         size="sm"
+                        isLoading={isSavingDeliverables}
                         disabled={isSavingDeliverables}
                         onClick={handleSaveDeliverables}
                         className="bg-blue-600"
@@ -1000,10 +1056,15 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         <button
                           type="button"
                           onClick={() => handleDeleteLink(link.id)}
-                          className="text-slate-400 hover:text-red-500 p-1 transition-colors cursor-pointer"
+                          disabled={isDeletingLinkId === link.id}
+                          className="text-slate-400 hover:text-red-500 p-1 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                           title="Hapus link"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {isDeletingLinkId === link.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       )}
                     </div>
@@ -1200,6 +1261,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         size="sm"
                         leftIcon={<Upload className="w-3.5 h-3.5" />}
                         onClick={handleCreateQuotation}
+                        isLoading={isUpdatingQuotation}
                         disabled={quotationItems.length === 0 || isUpdatingQuotation}
                       >
                         {quotationPersisted ? 'Perbarui Quotation' : 'Buat Quotation'}
@@ -1376,6 +1438,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         size="sm"
                         leftIcon={<Upload className="w-3.5 h-3.5" />}
                         onClick={handleCreateInvoice}
+                        isLoading={isUpdatingInvoice}
                         disabled={invoiceItems.length === 0 || isUpdatingInvoice}
                       >
                         {invoicePersisted ? 'Perbarui Invoice' : 'Buat Invoice'}
@@ -1703,10 +1766,12 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         <button
                           type="button"
                           onClick={() => handleToggleTaskStatus(task.id)}
-                          disabled={!canUpdateTaskProgress}
+                          disabled={!canUpdateTaskProgress || isTogglingTaskId === task.id}
                           className="mt-0.5 shrink-0 disabled:cursor-not-allowed"
                         >
-                          {isDone ? (
+                          {isTogglingTaskId === task.id ? (
+                            <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                          ) : isDone ? (
                             <CheckCircle2 className="w-5 h-5 text-emerald-500 fill-emerald-100" />
                           ) : (
                             <div className="w-5 h-5 rounded-full border-2 border-slate-300 hover:border-primary transition-colors" />
@@ -1813,6 +1878,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
         onConfirm={handleDeleteCostItem}
         title="Hapus Item Production Cost"
         message="Apakah Anda yakin ingin menghapus item ini? Tindakan ini tidak dapat dibatalkan."
+        isLoading={isDeletingCostItem}
       />
 
       <AddQuotationItemModal
@@ -1893,6 +1959,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
         onConfirm={handleDeleteTask}
         title="Hapus Task Production"
         message="Apakah Anda yakin ingin menghapus task ini dari checklist produksi?"
+        isLoading={isDeletingTask}
       />
 
       <AddPaymentModal

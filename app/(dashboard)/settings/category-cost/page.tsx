@@ -38,6 +38,7 @@ function CategoryCostContent() {
   // Form & Editing States
   const [editingCategory, setEditingCategory] = useState<CostCategory | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
@@ -145,6 +146,7 @@ function CategoryCostContent() {
 
   const handleDeleteConfirm = async () => {
     if (!deletingCategory) return;
+    setIsDeleting(true);
     try {
       await costCategoryService.delete(deletingCategory.id);
       toast.success('Kategori biaya berhasil dihapus');
@@ -157,6 +159,7 @@ function CategoryCostContent() {
       const msg = err instanceof Error ? err.message : 'Gagal menghapus kategori biaya';
       toast.error(msg);
     } finally {
+      setIsDeleting(false);
       setIsDeleteOpen(false);
       setDeletingCategory(null);
     }
@@ -515,6 +518,7 @@ function CategoryCostContent() {
         message={`Apakah Anda yakin ingin menghapus kategori "${deletingCategory?.name}"? Tindakan ini tidak dapat dibatalkan.`}
         confirmText="Hapus"
         cancelText="Batal"
+        isLoading={isDeleting}
       />
     </div>
   );

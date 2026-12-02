@@ -33,6 +33,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
 
   const [dateError, setDateError] = useState('');
   const [amountError, setAmountError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isOpen !== prevIsOpen || editItem !== prevEditItem) {
     setPrevIsOpen(isOpen);
@@ -71,6 +72,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
 
     if (hasError) return;
 
+    setIsSubmitting(true);
     try {
       await onSave({
         date,
@@ -83,6 +85,8 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
       onClose();
     } catch {
       // The caller reports the API error; keep the entered values available for retry.
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -155,10 +159,10 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>
-          <Button variant="primary" size="sm" onClick={handleSubmit}>
+          <Button variant="primary" size="sm" onClick={handleSubmit} isLoading={isSubmitting}>
             {editItem ? 'Simpan Perubahan' : 'Catat Pembayaran'}
           </Button>
         </div>

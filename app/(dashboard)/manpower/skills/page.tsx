@@ -38,6 +38,7 @@ export default function SkillsPage() {
   // Form & Editing States
   const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
@@ -135,7 +136,7 @@ export default function SkillsPage() {
         toast.success('Skill baru berhasil ditambahkan');
       }
       handleReset();
-      fetchSkills();
+      await fetchSkills();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Terjadi kesalahan'));
     } finally {
@@ -145,6 +146,7 @@ export default function SkillsPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deletingSkill) return;
+    setIsDeleting(true);
     try {
       await skillService.delete(deletingSkill.id);
       toast.success('Skill berhasil dihapus');
@@ -152,10 +154,11 @@ export default function SkillsPage() {
       if (editingSkill?.id === deletingSkill.id) {
         handleReset();
       }
-      fetchSkills();
+      await fetchSkills();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Gagal menghapus skill'));
     } finally {
+      setIsDeleting(false);
       setIsDeleteOpen(false);
       setDeletingSkill(null);
     }
@@ -490,6 +493,7 @@ export default function SkillsPage() {
         title="Hapus Skill"
         message={`Apakah Anda yakin ingin menghapus skill "${deletingSkill?.name}"?`}
         confirmText="Hapus"
+        isLoading={isDeleting}
       />
     </div>
   );

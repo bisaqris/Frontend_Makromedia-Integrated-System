@@ -27,7 +27,7 @@ import { showToast } from '@/components/ui/Toast';
 interface RichTextEditorProps {
   value: string;
   onChange?: (val: string) => void;
-  onSave?: (val: string) => void;
+  onSave?: (val: string) => void | Promise<void>;
   readOnly?: boolean;
 }
 
@@ -39,6 +39,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 }) => {
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Image Modal states
   const [imageTab, setImageTab] = useState<'upload' | 'url'>('upload');
@@ -793,13 +794,20 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           <Button
             variant="primary"
             size="sm"
-            onClick={() => {
+            isLoading={isSaving}
+            disabled={isSaving}
+            onClick={async () => {
               if (selectedImgRef.current) {
                 selectedImgRef.current.classList.remove('ring-2', 'ring-primary', 'ring-offset-2');
               }
               syncAllImagesToDoc();
               const html = editor.getHTML();
-              onSave(html);
+              setIsSaving(true);
+              try {
+                await onSave(html);
+              } finally {
+                setIsSaving(false);
+              }
             }}
           >
             Save Brief

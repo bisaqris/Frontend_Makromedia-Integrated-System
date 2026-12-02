@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { getToken, getRefreshToken, setToken, setRefreshToken, setUser, clearAuth } from './auth';
+import { endApiLoading, startApiLoading } from './apiLoading';
 
 interface ApiEnvelope {
   statusCode: number;
@@ -29,6 +30,7 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
+    startApiLoading();
     const token = getToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -36,6 +38,7 @@ apiClient.interceptors.request.use(
     return config;
   },
   (error) => {
+    endApiLoading();
     return Promise.reject(error);
   }
 );
@@ -59,6 +62,7 @@ const processQueue = (error: unknown, token: string | null = null) => {
 
 apiClient.interceptors.response.use(
   (response) => {
+    endApiLoading();
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('makromedia:api-online'));
     }
@@ -72,6 +76,7 @@ apiClient.interceptors.response.use(
     return response;
   },
   async (error: AxiosError) => {
+    endApiLoading();
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (
@@ -131,6 +136,7 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
       isRefreshing = true;
 
+      startApiLoading();
       try {
         const refreshResponse = await axios.post(`${baseURL}/auth/refresh`, {
           refreshToken,
@@ -174,6 +180,7 @@ apiClient.interceptors.response.use(
         }
         return Promise.reject(refreshErr);
       } finally {
+        endApiLoading();
         isRefreshing = false;
       }
     }

@@ -1,3 +1,5 @@
+import { endApiLoading, startApiLoading } from '@/lib/apiLoading';
+
 export interface Region {
   code: string;
   name: string;
@@ -17,16 +19,21 @@ async function fetchRegions(path: string): Promise<Region[]> {
   const cached = cache.get(path);
   if (cached) return cached;
 
-  const res = await fetch(`${BASE_URL}/${path}.json`);
-  if (!res.ok) {
-    throw new Error(`Gagal memuat data wilayah (${res.status})`);
+  startApiLoading();
+  try {
+    const res = await fetch(`${BASE_URL}/${path}.json`);
+    if (!res.ok) {
+      throw new Error(`Gagal memuat data wilayah (${res.status})`);
+    }
+
+    const json: WilayahResponse = await res.json();
+    const regions: Region[] = Array.isArray(json?.data) ? json.data : [];
+
+    cache.set(path, regions);
+    return regions;
+  } finally {
+    endApiLoading();
   }
-
-  const json: WilayahResponse = await res.json();
-  const regions: Region[] = Array.isArray(json?.data) ? json.data : [];
-
-  cache.set(path, regions);
-  return regions;
 }
 
 export const regionService = {

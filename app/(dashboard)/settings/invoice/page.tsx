@@ -28,6 +28,7 @@ import {
   Upload,
   FileCheck,
   Info,
+  Loader2,
 } from 'lucide-react';
 
 const formatRupiahWithSpace = (val: number) => {
@@ -63,6 +64,7 @@ function InvoiceSettingContent() {
     return { ...s, signerName: clean };
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingSetting, setIsLoadingSetting] = useState(true);
   const [userList, setUserList] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,6 +96,9 @@ function InvoiceSettingContent() {
       })
       .catch((err: unknown) => {
         showToast.error(getApiErrorMessage(err, 'Gagal memuat pengaturan invoice dari backend.'));
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSetting(false);
       });
 
     return () => {
@@ -389,6 +394,15 @@ function InvoiceSettingContent() {
   const sampleSubtotal = 10000000;
   const samplePphAmount = (sampleSubtotal * setting.pphPercent) / 100;
   const sampleTotal = sampleSubtotal + samplePphAmount;
+
+  if (isLoadingSetting) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-slate-500">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        Memuat pengaturan invoice...
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-5xl pb-16">

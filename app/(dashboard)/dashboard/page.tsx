@@ -69,30 +69,45 @@ export default function DashboardPage() {
   const [financialTotals, setFinancialTotals] =
     useState<FinancialDashboardSummary>(EMPTY_FINANCIAL_TOTALS);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-
-  useEffect(() => {
-    dashboardService
-      .getCategoryCounts()
-      .then(({ counts, includesCalendarProjects }) => {
-        setCategoryBaseline(counts);
-        setCategoryCountsIncludeCalendarProjects(includesCalendarProjects);
-      })
-      .catch(() => {
-        showToast.error('Gagal memuat jumlah proyek per kategori.');
-      });
-  }, []);
-
+  const [isLoadingSummary, setIsLoadingSummary] = useState<boolean>(true);
   const isFinancialRole =
     role === 'DIREKTUR' || role === 'FINANCE' || role === 'SALES';
 
   useEffect(() => {
-    if (!isFinancialRole) return;
-    dashboardService
-      .getFinancialSummary()
-      .then(setFinancialTotals)
-      .catch(() => {
-        showToast.error('Gagal memuat ringkasan finansial.');
-      });
+    let isMounted = true;
+    const requests: Promise<void>[] = [
+      dashboardService
+        .getCategoryCounts()
+        .then(({ counts, includesCalendarProjects }) => {
+          if (!isMounted) return;
+          setCategoryBaseline(counts);
+          setCategoryCountsIncludeCalendarProjects(includesCalendarProjects);
+        })
+        .catch(() => {
+          if (isMounted) showToast.error('Gagal memuat jumlah proyek per kategori.');
+        }),
+    ];
+
+    if (isFinancialRole) {
+      requests.push(
+        dashboardService
+          .getFinancialSummary()
+          .then((summary) => {
+            if (isMounted) setFinancialTotals(summary);
+          })
+          .catch(() => {
+            if (isMounted) showToast.error('Gagal memuat ringkasan finansial.');
+          })
+      );
+    }
+
+    Promise.all(requests).finally(() => {
+      if (isMounted) setIsLoadingSummary(false);
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, [isFinancialRole]);
 
   useEffect(() => {
@@ -181,7 +196,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex items-center justify-end gap-2.5">
-          {isLoading && (
+          {(isLoading || isLoadingSummary) && (
             <Loader2 className="w-4 h-4 animate-spin text-primary" />
           )}
 
