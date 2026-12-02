@@ -116,7 +116,7 @@ const manpowerToApi = (
   ...(record.position !== undefined && { position: record.position }),
   ...(record.positionId !== undefined && { positionId: record.positionId }),
   ...(record.role !== undefined && { role: record.role }),
-  ...(record.joinDate !== undefined && record.joinDate !== '' && { joinDate: record.joinDate }),
+  ...(record.joinDate !== undefined && record.joinDate !== '' && { joinDate: toIsoDate(record.joinDate) }),
   ...(record.email !== undefined && { email: record.email || undefined }),
   ...(record.phoneNumber !== undefined && { phone: record.phoneNumber }),
   ...(record.employmentStatus !== undefined && { employmentStatus: record.employmentStatus }),
