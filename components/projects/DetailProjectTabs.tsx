@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Project, ProjectCostItem, ProjectLink, ProjectTask, PaymentHistoryItem } from '@/types/project';
 import { Role } from '@/types/user';
@@ -20,7 +20,7 @@ import ConfirmModal from '@/components/shared/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
 import projectService from '@/lib/services/projectService';
 import { userService } from '@/lib/services/userService';
-import { projectWorkflowService } from '@/lib/services/projectWorkflowService';
+import { projectWorkflowService, ProjectAttachmentItem } from '@/lib/services/projectWorkflowService';
 import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import DatePickerInput from '@/components/ui/DatePickerInput';
 import { isValidUrl, normalizeUrl } from '@/lib/utils';
@@ -37,6 +37,7 @@ import {
   AlertTriangle,
   Lock,
   Loader2,
+  FileText,
 } from 'lucide-react';
 
 const formatRupiah = (val: number) => {
@@ -277,16 +278,26 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const [invoiceDiscount, setInvoiceDiscount] = useState<number>(0);
 
-  // Invoice PPh rate is centrally determined by Setting and locked from manual edit in project
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
-  const invoicePph = invoiceSetting.pphPercent;
+  const [invoicePph, setInvoicePph] = useState<number>(() => invoiceSettingService.getSetting().pphPercent);
+  const [invoicePphCustomized, setInvoicePphCustomized] = useState<boolean>(false);
+  const [invoiceTerms, setInvoiceTerms] = useState<string[]>(() => invoiceSettingService.getSetting().termsOfCondition || []);
+  const [invoiceTermsCustomized, setInvoiceTermsCustomized] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
     invoiceSettingService
       .fetchFromBackend()
       .then((fresh) => {
-        if (isMounted && fresh) setInvoiceSetting(fresh);
+        if (isMounted && fresh) {
+          setInvoiceSetting(fresh);
+          if (!invoicePphCustomized) {
+            setInvoicePph(fresh.pphPercent);
+          }
+          if (!invoiceTermsCustomized) {
+            setInvoiceTerms(fresh.termsOfCondition || []);
+          }
+        }
       })
       .catch((error) => {
         showToast.error(error instanceof Error ? error.message : 'Gagal memuat pengaturan invoice.');
@@ -307,9 +318,11 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     };
   }, []);
 
-  const [invoiceDueDate, setInvoiceDueDate] = useState<string>(() =>
-    new Date().toISOString().split('T')[0]
+  const [invoiceDueDate, setInvoiceDueDate] = useState<string>('');
+  const [invoiceDownPayment, setInvoiceDownPayment] = useState<number>(() =>
+    (project.paymentHistory || []).reduce((acc, p) => acc + (p.amount || 0), 0)
   );
+  const [invoicePaymentTermLabel, setInvoicePaymentTermLabel] = useState<string>('');
 
   const [isUpdatingInvoice, setIsUpdatingInvoice] = useState<boolean>(false);
 
@@ -344,6 +357,75 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>(project.paymentHistory || []);
   const [projectLinks, setProjectLinks] = useState<ProjectLink[]>(() => project.additionalLinks || []);
+
+  // Document Attachments (PDF / Excel / Word / CSV / TXT)
+  const canManageAttachments =
+    !isProjectDone && (role === 'SALES' || role === 'FINANCE' || role === 'DIREKTUR' || role === 'PROJECT_MANAGER');
+  const [attachments, setAttachments] = useState<ProjectAttachmentItem[]>([]);
+  const [isLoadingAttachments, setIsLoadingAttachments] = useState<boolean>(false);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState<boolean>(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoadingAttachments(true);
+    projectWorkflowService
+      .getAttachments(project.id)
+      .then((list) => {
+        if (isMounted) setAttachments(list);
+      })
+      .catch(() => {
+        // Silent fallback if backend hasn't synced attachments yet
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingAttachments(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [project.id]);
+
+  const handleUploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    if (file.size > 10 * 1024 * 1024) {
+      showToast.error('Ukuran file maksimal 10 MB.');
+      return;
+    }
+    setIsUploadingAttachment(true);
+    try {
+      const uploaded = await projectWorkflowService.uploadAttachment(project.id, file);
+      setAttachments((prev) => [uploaded, ...prev]);
+      showToast.success(`File "${file.name}" berhasil diunggah.`);
+    } catch {
+      showToast.error('Gagal mengunggah lampiran. Pastikan format PDF/Excel/Word/CSV/TXT dan maks 10MB.');
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
+  const handleDownloadAttachment = async (att: ProjectAttachmentItem) => {
+    try {
+      await projectWorkflowService.downloadAttachment(project.id, att.id, att.fileName);
+    } catch {
+      showToast.error(`Gagal mengunduh "${att.fileName}".`);
+    }
+  };
+
+  const handleDeleteAttachment = async (attachmentId: string) => {
+    setDeletingAttachmentId(attachmentId);
+    try {
+      await projectWorkflowService.deleteAttachment(project.id, attachmentId);
+      setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+      showToast.success('Lampiran berhasil dihapus.');
+    } catch {
+      showToast.error('Gagal menghapus lampiran.');
+    } finally {
+      setDeletingAttachmentId(null);
+    }
+  };
   const [isAddLinkOpen, setIsAddLinkOpen] = useState(false);
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [newLinkUrl, setNewLinkUrl] = useState('');
@@ -640,7 +722,8 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     try {
       setIsUpdatingQuotation(true);
       const savedItems = await projectWorkflowService.createQuotation(project.id, quotationItems, {
-        discountPercent: quotationDiscount,
+        discountPercent: 0,
+        discountAmount: quotationDiscount,
         taxAmount: quotationPphAmount,
       });
       setQuotationItems(savedItems);
@@ -687,6 +770,12 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       setIsUpdatingInvoice(true);
       const savedItems = await projectWorkflowService.createInvoice(project.id, invoiceItems, {
         dueDate: invoiceDueDate || undefined,
+        downPayment: invoiceDownPayment,
+        paymentTermLabel: invoicePaymentTermLabel.trim() || undefined,
+        discountAmount: invoiceDiscount,
+        taxPercent: invoicePph,
+        taxAmount: invoicePphAmount,
+        termsOfCondition: invoiceTerms.map((t) => t.trim()).filter(Boolean),
       });
       setInvoiceItems(savedItems);
       setInvoicePersisted(true);
@@ -764,15 +853,16 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const restOfBill = Math.max(0, contractValue - totalPaid);
   const totalProjectCost = costItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
   const quotationTotalCost = quotationItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
-  const quotationDiscountAmount = (quotationTotalCost * quotationDiscount) / 100;
-  const quotationPphAmount = (quotationTotalCost * quotationPph) / 100;
+  const quotationDiscountAmount = quotationDiscount;
+  const quotationPphAmount = (Math.max(0, quotationTotalCost - quotationDiscountAmount) * quotationPph) / 100;
   const quotationGrandTotal = Math.max(0, quotationTotalCost - quotationDiscountAmount + quotationPphAmount);
 
   const invoiceTotalCost = invoiceItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
-  const invoiceDiscountAmount = (invoiceTotalCost * invoiceDiscount) / 100;
-  const invoicePphAmount = (invoiceTotalCost * invoicePph) / 100;
-  const invoiceContractAmount = Math.max(0, invoiceTotalCost - invoiceDiscountAmount + invoicePphAmount);
-  const invoiceAmountForPeriod = Math.max(0, invoiceContractAmount - totalPaid);
+  const invoiceDiscountAmount = invoiceDiscount;
+  const invoiceBaseAmount = Math.max(0, invoiceTotalCost - invoiceDiscountAmount);
+  const invoicePphAmount = (invoiceBaseAmount * invoicePph) / 100;
+  const invoiceContractAmount = Math.max(0, invoiceBaseAmount + invoicePphAmount);
+  const invoiceAmountForPeriod = Math.max(0, invoiceContractAmount - invoiceDownPayment);
   const totalProfit = Math.max(0, contractValue - totalProjectCost);
 
   const totalPaidPercentVal = contractValue ? (totalPaid / contractValue) * 100 : 0;
@@ -886,7 +976,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                 <span className="text-slate-400 font-medium block mb-1">Venue / Location</span>
                 <p className="text-sm font-bold text-slate-800">{project.venue || '-'}</p>
               </div>
-              {!isProduksi && (
+              {isFinancialRole && (
                 <div>
                   <span className="text-slate-400 font-medium block mb-1">Contract Value</span>
                   <p className="text-base font-bold text-slate-900">{formatRupiah(project.budget || 0)}</p>
@@ -1072,6 +1162,98 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-primary uppercase tracking-wider">
+                  Lampiran Dokumen (PDF / Excel / Word)
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  File rundown, jadwal, atau dokumen pendukung proyek (maks. 10MB)
+                </p>
+              </div>
+              {canManageAttachments && (
+                <div>
+                  <input
+                    ref={attachmentInputRef}
+                    type="file"
+                    accept=".pdf,.xls,.xlsx,.doc,.docx,.csv,.txt"
+                    onChange={handleUploadAttachment}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isLoading={isUploadingAttachment}
+                    disabled={isUploadingAttachment}
+                    leftIcon={<Upload className="w-3.5 h-3.5" />}
+                    onClick={() => attachmentInputRef.current?.click()}
+                  >
+                    {isUploadingAttachment ? 'Mengunggah...' : 'Upload Dokumen'}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {isLoadingAttachments ? (
+              <div className="flex items-center gap-2 text-xs text-slate-400 py-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memuat lampiran dokumen...</span>
+              </div>
+            ) : attachments.length === 0 ? (
+              <p className="text-slate-400 text-xs sm:text-sm italic">
+                Belum ada dokumen terlampir.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs sm:text-sm"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-4 h-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-800 truncate">{att.fileName}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {Math.max(1, Math.round(att.sizeBytes / 1024))} KB
+                          {att.uploadedBy?.name ? ` • Oleh ${att.uploadedBy.name}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadAttachment(att)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-colors cursor-pointer"
+                        title="Unduh Dokumen"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download</span>
+                      </button>
+                      {canManageAttachments && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttachment(att.id)}
+                          disabled={deletingAttachmentId === att.id}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                          title="Hapus Dokumen"
+                        >
+                          {deletingAttachmentId === att.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1356,22 +1538,21 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <span className="font-bold text-slate-800">{formatRupiahWithSpace(quotationTotalCost)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
-                      <span>Discount (%)</span>
+                      <span>Discount (Rp)</span>
                       <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-slate-500">- Rp</span>
                         <Input
                           type="number"
                           min="0"
-                          max="100"
                           value={quotationDiscount}
                           disabled={!canManageProductionCost}
                           onChange={(e) => {
-                            const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                            const val = Math.max(0, Number(e.target.value) || 0);
                             setQuotationDiscount(val);
                             saveTaxState(val, quotationPph, invoiceDiscount, invoicePph);
                           }}
-                          className="w-20 text-right h-8 text-xs font-semibold"
+                          className="w-32 text-right h-8 text-xs font-semibold"
                         />
-                        <span className="font-bold text-slate-800">%</span>
                       </div>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
@@ -1543,27 +1724,26 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <span className="font-bold text-slate-800">{formatRupiahWithSpace(invoiceTotalCost)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
-                      <span>Diskon (%)</span>
+                      <span>Diskon (Rp)</span>
                       <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-slate-500">- Rp</span>
                         <Input
                           type="number"
                           min="0"
-                          max="100"
                           value={invoiceDiscount}
                           disabled={!canCreateInvoice}
                           onChange={(e) => {
-                            const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                            const val = Math.max(0, Number(e.target.value) || 0);
                             setInvoiceDiscount(val);
                             saveTaxState(quotationDiscount, quotationPph, val, invoicePph, invoiceDueDate);
                           }}
-                          className="w-20 text-right h-8 text-xs font-semibold"
+                          className="w-32 text-right h-8 text-xs font-semibold"
                         />
-                        <span className="font-bold text-slate-800">%</span>
                       </div>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
                       <div>
-                        <span>PPH ({invoicePph}%)</span>
+                        <span>PPH (%)</span>
                         {invoicePph > 0 && (
                           <span className="text-[11px] text-slate-400 font-normal block">
                             +{formatRupiahWithSpace(invoicePphAmount)}
@@ -1571,31 +1751,82 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                         )}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span
-                          className="inline-flex items-center gap-1.5 justify-center px-2.5 py-1 rounded-lg bg-slate-100/80 border border-slate-200 text-xs font-bold text-slate-600 min-w-16 select-none cursor-default"
-                          title="Tarif PPh diatur secara terpusat pada menu Setting dan tidak dapat diubah per invoice"
-                        >
-                          <Lock className="w-3 h-3 text-slate-400" />
-                          <span>{invoicePph}%</span>
-                        </span>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={invoicePph}
+                          disabled={!canCreateInvoice}
+                          onChange={(e) => {
+                            const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                            setInvoicePph(val);
+                            setInvoicePphCustomized(true);
+                            saveTaxState(quotationDiscount, quotationPph, invoiceDiscount, val, invoiceDueDate);
+                          }}
+                          className="w-20 text-right h-8 text-xs font-semibold"
+                        />
+                        <span className="font-bold text-slate-800">%</span>
                       </div>
                     </div>
 
+                    <div className="space-y-1.5 pt-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-600">
+                          Terms &amp; Condition (per Invoice, 1 baris = 1 poin)
+                        </span>
+                        {invoiceTermsCustomized && canCreateInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInvoiceTerms(invoiceSetting.termsOfCondition || []);
+                              setInvoiceTermsCustomized(false);
+                            }}
+                            className="text-[11px] text-primary hover:underline cursor-pointer"
+                          >
+                            Reset ke Default Setting
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        rows={3}
+                        disabled={!canCreateInvoice}
+                        value={invoiceTerms.join('\n')}
+                        onChange={(e) => {
+                          setInvoiceTerms(e.target.value.split('\n'));
+                          setInvoiceTermsCustomized(true);
+                        }}
+                        placeholder="Masukkan syarat & ketentuan invoice (1 baris per poin)..."
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-primary disabled:bg-slate-50"
+                      />
+                    </div>
+
                     <div className="flex justify-between items-center text-slate-600 font-medium">
-                      <span>Jatuh Tempo (Due Date)</span>
-                      <div className="w-48 sm:w-56">
-                        <DatePickerInput
-                          value={invoiceDueDate}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setInvoiceDueDate(val);
-                            saveTaxState(quotationDiscount, quotationPph, invoiceDiscount, invoicePph, val);
-                          }}
-                          placeholder="Pilih tanggal jatuh tempo"
-                          className="h-8.5 text-xs font-medium"
-                          min={new Date().toISOString().split('T')[0]}
-                          disabled={!canCreateInvoice}
-                        />
+                      <span>Jatuh Tempo (Opsional)</span>
+                      <div className="flex items-center gap-2">
+                        <div className="w-48 sm:w-56">
+                          <DatePickerInput
+                            value={invoiceDueDate}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setInvoiceDueDate(val);
+                              saveTaxState(quotationDiscount, quotationPph, invoiceDiscount, invoicePph, val);
+                            }}
+                            placeholder="Kosongkan jika belum ada"
+                            className="h-8.5 text-xs font-medium"
+                            disabled={!canCreateInvoice}
+                          />
+                        </div>
+                        {invoiceDueDate && canCreateInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => setInvoiceDueDate('')}
+                            className="text-xs text-slate-400 hover:text-rose-500 px-1.5 py-1 rounded cursor-pointer"
+                            title="Kosongkan jatuh tempo"
+                          >
+                            Reset
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1604,9 +1835,37 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <span className="font-extrabold text-slate-900">{formatRupiahWithSpace(invoiceContractAmount)}</span>
                     </div>
 
-                    <div className="flex justify-between items-center text-slate-400 font-normal">
-                      <span>Previous Payment</span>
-                      <span>- {formatRupiahWithSpace(totalPaid)}</span>
+                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-slate-600 font-medium">
+                      <div>
+                        <span>Previous Payment / DP</span>
+                        <span className="text-[11px] text-slate-400 font-normal block">
+                          Pembayaran sebelumnya yang mengurangi total tagihan
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <Input
+                          type="text"
+                          value={invoicePaymentTermLabel}
+                          disabled={!canCreateInvoice}
+                          onChange={(e) => setInvoicePaymentTermLabel(e.target.value)}
+                          placeholder="Keterangan (mis. DP 50%)"
+                          className="w-full sm:w-44 h-8 text-xs"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold text-slate-500">- Rp</span>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={invoiceDownPayment}
+                            disabled={!canCreateInvoice}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              setInvoiceDownPayment(val);
+                            }}
+                            className="w-32 text-right h-8 text-xs font-semibold"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* Orange Banner Box */}
@@ -1671,23 +1930,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                 />
 
                 <div className="pt-4">
-                  <div className="flex justify-end gap-12 text-xs font-semibold text-slate-700 pb-2 border-b border-slate-200">
-                    <span className="w-20 text-right">Presentase</span>
-                    <span className="w-32 text-right">Total</span>
+                  <div className="flex justify-between items-center py-3 px-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <span className="text-sm font-bold text-slate-700">Total Biaya Project:</span>
+                    <span className="text-sm sm:text-base font-bold text-accent">{formatRupiah(totalProjectCost)}</span>
                   </div>
-                  {[
-                    { label: 'Contract Value:', percent: 100, value: contractValue },
-                    { label: 'Total Biaya Project:', percent: costPercent, value: totalProjectCost },
-                    { label: 'Total Profit:', percent: profitPercent, value: totalProfit },
-                  ].map((row) => (
-                    <div key={row.label} className="flex justify-between items-center py-2.5 border-b border-slate-100">
-                      <span className="text-sm font-bold text-accent">{row.label}</span>
-                      <div className="flex gap-12">
-                        <span className="w-20 text-right text-sm font-bold text-accent">{row.percent}%</span>
-                        <span className="w-32 text-right text-sm font-bold text-accent">{formatRupiah(row.value)}</span>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </>
             )}

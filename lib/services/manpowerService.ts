@@ -16,6 +16,7 @@ interface BackendManpower {
   positionId?: string | null;
   positionRef?: { id: string; name: string; isActive?: boolean } | null;
   role?: string | null;
+  type?: 'INDIVIDUAL' | 'VENDOR' | null;
   email?: string | null;
   phone?: string | null;
   skill?: string | null;
@@ -91,6 +92,7 @@ const mapManpower = (record: BackendManpower): ManpowerRecord => ({
   position: record.positionRef && record.positionRef.isActive === false ? '' : (record.position ?? ''),
   positionId: record.positionId ?? record.positionRef?.id,
   role: (record.role as ManpowerRecord['role']) || 'PRODUKSI',
+  type: record.type === 'VENDOR' ? 'VENDOR' : 'INDIVIDUAL',
   userId: record.userId ?? record.user?.id,
   employmentStatus: employmentStatusFromApi(record.employmentStatus),
   skills:
@@ -116,6 +118,7 @@ const manpowerToApi = (
   ...(record.position !== undefined && { position: record.position }),
   ...(record.positionId !== undefined && { positionId: record.positionId }),
   ...(record.role !== undefined && { role: record.role }),
+  ...(record.type !== undefined && { type: record.type }),
   ...(record.joinDate !== undefined && record.joinDate !== '' && { joinDate: toIsoDate(record.joinDate) }),
   ...(record.email !== undefined && { email: record.email || undefined }),
   ...(record.phoneNumber !== undefined && { phone: record.phoneNumber }),

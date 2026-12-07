@@ -5,7 +5,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { ProjectCostItem } from '@/types/project';
-import { formatNominal } from '@/lib/utils';
+import { formatNominal, getPeriodFactor } from '@/lib/utils';
 
 interface AddInvoiceItemModalProps {
   isOpen: boolean;
@@ -64,7 +64,8 @@ export const AddInvoiceItemModal: React.FC<AddInvoiceItemModalProps> = ({
   const numericUnitCost = typeof unitCost === 'number' ? unitCost : 0;
   const numericQuantity = typeof quantity === 'number' ? quantity : 0;
   const numericFreq = typeof freq === 'number' ? freq : 1;
-  const calculatedTotal = numericUnitCost * numericQuantity * (numericFreq || 1);
+  const calculatedTotal =
+    numericUnitCost * numericQuantity * (numericFreq || 1) * getPeriodFactor(period);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,6 +185,36 @@ export const AddInvoiceItemModal: React.FC<AddInvoiceItemModalProps> = ({
               }}
               required
               min={1}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Frekuensi
+            </label>
+            <Input
+              type="number"
+              value={freq}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFreq(val === '' ? '' : Number(val));
+              }}
+              min={1}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Periode (Angka)
+            </label>
+            <Input
+              type="number"
+              min={1}
+              placeholder="1"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
             />
           </div>
         </div>

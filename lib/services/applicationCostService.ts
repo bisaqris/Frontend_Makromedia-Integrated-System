@@ -50,6 +50,7 @@ interface BackendQuotation {
   quotationNumber: string;
   subtotal: number | string;
   discountPercent: number | string;
+  discountAmount?: number | string;
   taxAmount: number | string;
   totalValue: number | string;
   status: 'DRAFT' | 'SENT' | 'APPROVED' | 'REJECTED';
@@ -64,9 +65,14 @@ interface BackendInvoice {
   id: string;
   projectId: string;
   invoiceNumber: string;
+  subtotal?: number | string | null;
+  discountAmount?: number | string | null;
+  taxPercent?: number | string | null;
+  taxAmount?: number | string | null;
   amount: number | string;
   downPayment?: number | string | null;
   paymentTermLabel?: string | null;
+  termsOfCondition?: string[];
   status: 'DRAFT' | 'SENT' | 'APPROVED' | 'REJECTED' | 'PAID' | 'OVERDUE';
   dueDate?: string | null;
   paymentInstruction?: string | null;
@@ -147,6 +153,7 @@ const mapQuotation = (quotation: BackendQuotation): ApplicationCostItem => {
     contractValue: toNumber(quotation.totalValue),
     lineItems: mapLineItems(quotation.items),
     discountPercent: toNumber(quotation.discountPercent),
+    discountAmount: quotation.discountAmount == null ? 0 : toNumber(quotation.discountAmount),
     pph: toNumber(quotation.taxAmount),
     notes: quotation.statusNote ?? quotation.notes ?? undefined,
   };
@@ -177,6 +184,13 @@ const mapInvoice = (invoice: BackendInvoice): ApplicationCostItem => {
     contractValue:
       project.contractValue == null ? undefined : toNumber(project.contractValue),
     lineItems: mapLineItems(invoice.items),
+    discountAmount: invoice.discountAmount == null ? 0 : toNumber(invoice.discountAmount),
+    taxPercent: invoice.taxPercent == null ? undefined : toNumber(invoice.taxPercent),
+    pph: invoice.taxAmount == null ? undefined : toNumber(invoice.taxAmount),
+    termsOfCondition:
+      invoice.termsOfCondition && invoice.termsOfCondition.length > 0
+        ? invoice.termsOfCondition
+        : undefined,
     paymentInstruction: invoice.paymentInstruction ?? undefined,
     paymentTermLabel: invoice.paymentTermLabel ?? undefined,
     previousPayment: invoice.downPayment == null ? undefined : toNumber(invoice.downPayment),

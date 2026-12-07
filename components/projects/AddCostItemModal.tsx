@@ -6,7 +6,7 @@ import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import { ProjectCostItem } from '@/types/project';
-import { formatNominal } from '@/lib/utils';
+import { formatNominal, getPeriodFactor } from '@/lib/utils';
 import { costCategoryService } from '@/lib/services/costCategoryService';
 import { showToast } from '@/components/ui/Toast';
 
@@ -103,7 +103,11 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
     [availableCategories]
   );
 
-  const subTotal = (Number(unitCost) || 0) * (Number(quantity) || 0) * (Number(freq) || 1);
+  const subTotal =
+    (Number(unitCost) || 0) *
+    (Number(quantity) || 0) *
+    (Number(freq) || 1) *
+    getPeriodFactor(period);
 
   const formatRupiah = (val: number) =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
@@ -240,8 +244,10 @@ export const AddCostItemModal: React.FC<AddCostItemModalProps> = ({
             min={1}
           />
           <Input
-            label="Periode"
-            placeholder="hari / event"
+            label="Periode (Angka)"
+            type="number"
+            min={1}
+            placeholder="1"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
           />

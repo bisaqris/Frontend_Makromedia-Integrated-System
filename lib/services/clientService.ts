@@ -191,6 +191,21 @@ export const picClientService = {
   delete: async (id: string): Promise<void> => {
     await apiClient.delete(`/clients/${id}`);
   },
+
+  importBulk: async (
+    items: Array<{
+      companyName: string;
+      name: string;
+      email?: string;
+      phone?: string;
+      address?: string;
+    }>
+  ): Promise<{ created?: number; count?: number }> => {
+    const response = await apiClient.post<{ created?: number; count?: number }>('/clients/import', {
+      items,
+    });
+    return response.data;
+  },
 };
 
 /** Backward-compatible name for consumers that still use the combined service. */

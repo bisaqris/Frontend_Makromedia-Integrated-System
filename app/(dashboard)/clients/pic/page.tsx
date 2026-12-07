@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Eye, Pencil, Trash2, ChevronDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Search, Plus, Eye, Pencil, Trash2, ChevronDown, ArrowLeft, ArrowRight, FileSpreadsheet, Upload, Download } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
 import { companyClientService, picClientService } from '@/lib/services/clientService';
 import { ClientCompany, ClientPIC } from '@/types/client';
 import ErrorState from '@/components/shared/ErrorState';
 import Combobox, { ComboboxOption } from '@/components/ui/Combobox';
+import { downloadClientImportTemplate, parseExcelRows } from '@/lib/excel';
 
 export default function DataPicClientPage() {
   const [data, setData] = useState<ClientPIC[]>([]);
@@ -24,6 +26,13 @@ export default function DataPicClientPage() {
   // Modal states
   const [picToDelete, setPicToDelete] = useState<ClientPIC | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  // Import Excel states
+  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
+  const [importFileName, setImportFileName] = useState<string>('');
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(() => {
     Promise.all([
@@ -107,6 +116,79 @@ export default function DataPicClientPage() {
     setCurrentPage(1);
   };
 
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rows = await parseExcelRows(file);
+      setParsedRows(rows);
+      setImportFileName(file.name);
+      if (rows.length === 0) {
+        showToast.error('File Excel kosong atau format tidak terbaca.');
+      }
+    } catch {
+      showToast.error('Gagal membaca file Excel.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExecuteImport = async () => {
+    if (parsedRows.length === 0) return;
+    setIsImporting(true);
+
+    try {
+      const itemsToImport: Array<{
+        companyName: string;
+        name: string;
+        email?: string;
+        phone?: string;
+        address?: string;
+      }> = [];
+      let skippedCount = 0;
+
+      for (const row of parsedRows) {
+        const name = String(row.Name ?? row.name ?? row.Nama ?? '').trim();
+        const companyName = String(row.Company ?? row.company ?? row.Perusahaan ?? '').trim();
+        const email = String(row.Email ?? row.email ?? '').trim();
+        const phone = String(row.Phone ?? row.phone ?? row.Telepon ?? '').trim();
+        const address = String(row.Address ?? row.address ?? row.Alamat ?? '').trim();
+
+        if (!name || !companyName) {
+          skippedCount += 1;
+          continue;
+        }
+
+        itemsToImport.push({
+          companyName,
+          name,
+          ...(email && { email }),
+          ...(phone && { phone }),
+          ...(address && { address }),
+        });
+      }
+
+      if (itemsToImport.length === 0) {
+        showToast.error('Tidak ada baris valid. Pastikan kolom Name dan Company terisi.');
+        return;
+      }
+
+      const result = await picClientService.importBulk(itemsToImport);
+      const importedCount = result.created ?? result.count ?? itemsToImport.length;
+      showToast.success(
+        `${importedCount} data client berhasil diimport${skippedCount > 0 ? ` (${skippedCount} baris dilewati)` : ''}.`
+      );
+      setIsImportModalOpen(false);
+      setParsedRows([]);
+      setImportFileName('');
+      await loadData();
+    } catch {
+      showToast.error('Gagal mengimport data client. Periksa format email/kolom pada file Excel.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -137,6 +219,15 @@ export default function DataPicClientPage() {
               emptyText="Company tidak ditemukan"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Import Excel</span>
+          </button>
 
           <Link href="/clients/pic/new" className="shrink-0">
             <Button
@@ -337,6 +428,87 @@ export default function DataPicClientPage() {
         isLoading={isDeleting}
       />
 
+      {/* IMPORT EXCEL MODAL */}
+      <Modal
+        isOpen={isImportModalOpen}
+        onClose={() => {
+          if (isImporting) return;
+          setIsImportModalOpen(false);
+          setParsedRows([]);
+          setImportFileName('');
+        }}
+        title="Import Data Client (Excel)"
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Unggah file Excel (<code className="px-1 py-0.5 bg-slate-100 rounded">.xlsx</code> / <code className="px-1 py-0.5 bg-slate-100 rounded">.xls</code> / <code className="px-1 py-0.5 bg-slate-100 rounded">.csv</code>) dengan kolom{' '}
+            <strong>Name</strong>, <strong>Company</strong>, <strong>Email</strong>, <strong>Phone</strong>, dan <strong>Address</strong>. Perusahaan yang belum terdaftar akan otomatis dibuatkan.
+          </p>
+
+          <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <span className="text-xs font-medium text-slate-700">Belum punya format Excel?</span>
+            <button
+              type="button"
+              onClick={downloadClientImportTemplate}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Template</span>
+            </button>
+          </div>
+
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImportFileChange}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => importFileRef.current?.click()}
+            className="w-full flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 hover:border-primary rounded-xl bg-white hover:bg-slate-50/50 transition-colors cursor-pointer"
+          >
+            <Upload className="w-7 h-7 text-primary mb-2" />
+            <span className="text-xs sm:text-sm font-semibold text-slate-700">
+              {importFileName || 'Pilih File Excel dari Komputer'}
+            </span>
+            <span className="text-[11px] text-slate-400 mt-1">
+              {parsedRows.length > 0
+                ? `${parsedRows.length} baris siap diimport`
+                : 'Mendukung format .xlsx, .xls, .csv'}
+            </span>
+          </button>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isImporting}
+              onClick={() => {
+                setIsImportModalOpen(false);
+                setParsedRows([]);
+                setImportFileName('');
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              isLoading={isImporting}
+              disabled={parsedRows.length === 0 || isImporting}
+              onClick={handleExecuteImport}
+            >
+              {isImporting ? 'Mengimport...' : `Import ${parsedRows.length > 0 ? `(${parsedRows.length})` : ''}`}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

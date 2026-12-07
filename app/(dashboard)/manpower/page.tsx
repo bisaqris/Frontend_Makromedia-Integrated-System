@@ -15,6 +15,7 @@ export default function ManpowerPage() {
     const [search, setSearch] = useState('');
     const [positionFilter, setPositionFilter] = useState('');
     const [skillFilter, setSkillFilter] = useState('');
+    const [typeFilter, setTypeFilter] = useState('');
     const [employees, setEmployees] = useState<ManpowerRecord[]>([]);
     const [activePositions, setActivePositions] = useState<string[]>([]);
     const [activeSkills, setActiveSkills] = useState<string[]>([]);
@@ -103,8 +104,9 @@ export default function ManpowerPage() {
 
         const matchesPosition = positionFilter ? emp.position === positionFilter : true;
         const matchesSkill = skillFilter ? (emp.skills || []).includes(skillFilter) : true;
+        const matchesType = typeFilter ? (emp.type || 'INDIVIDUAL') === typeFilter : true;
 
-        return matchesSearch && matchesPosition && matchesSkill;
+        return matchesSearch && matchesPosition && matchesSkill && matchesType;
     });
 
     // Logika Pagination
@@ -162,13 +164,27 @@ export default function ManpowerPage() {
                     ))}
                 </select>
 
+                {/* Filter Type Dropdown */}
+                <select
+                    value={typeFilter}
+                    onChange={(e) => {
+                        setTypeFilter(e.target.value);
+                        setCurrentPage(1);
+                    }}
+                    className="w-full sm:w-40 py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
+                >
+                    <option value="">All Tipe</option>
+                    <option value="INDIVIDUAL">Perorangan</option>
+                    <option value="VENDOR">Vendor</option>
+                </select>
+
                 {/* Button Tambah Manpower */}
                 <Link
                     href="/manpower/new"
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0066ff] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap shadow-2xs"
                 >
                     <Plus className="w-4 h-4" />
-                    Add Manpower
+                    Add Manpower / Vendor
                 </Link>
             </div>
 
@@ -186,10 +202,10 @@ export default function ManpowerPage() {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-gray-50/50 border-b border-gray-100 text-xs font-semibold text-gray-500 tracking-wider">
-                                    <th className="py-3.5 px-6">Employee Name</th>
+                                    <th className="py-3.5 px-6">Name</th>
                                     <th className="py-3.5 px-6">Status</th>
-                                    <th className="py-3.5 px-6">Skill</th>
-                                    <th className="py-3.5 px-6">Position</th>
+                                    <th className="py-3.5 px-6">Skill / Kompetensi</th>
+                                    <th className="py-3.5 px-6">Position (Internal)</th>
                                     <th className="py-3.5 px-6">Phone Number</th>
                                     <th className="py-3.5 px-6">Email</th>
                                     <th className="py-3.5 px-6 text-center">Action</th>
@@ -200,7 +216,14 @@ export default function ManpowerPage() {
                                     currentData.map((emp) => (
                                         <tr key={emp.id} className="hover:bg-gray-50/50 transition-colors">
                                             <td className="py-4 px-6 font-medium text-gray-900">
-                                                {emp.fullName || '-'}
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span>{emp.fullName || '-'}</span>
+                                                    {emp.type === 'VENDOR' && (
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase">
+                                                            Vendor
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="py-4 px-6">
                                                 <span

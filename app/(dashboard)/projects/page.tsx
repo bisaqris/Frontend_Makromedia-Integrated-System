@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, startTransition } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, startTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -16,7 +16,7 @@ import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import { showToast } from '@/components/ui/Toast';
 import { formatDateID } from '@/lib/utils';
-import { Eye, Pencil, Trash2, Plus, Search, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Eye, Pencil, Trash2, Plus, Search, Loader2, ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 
 const formatRupiah = (val: number) => {
   return new Intl.NumberFormat('id-ID', {
@@ -63,6 +63,8 @@ export default function ListProjectPage() {
   const [search, setSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedPM, setSelectedPM] = useState<string>('ALL');
+  const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
+  const [groupByMonth, setGroupByMonth] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(10);
 
@@ -97,12 +99,26 @@ export default function ListProjectPage() {
   }, [isFinancialRole]);
 
   const fetchProjects = useCallback(() => {
+    const effectiveLimit = groupByMonth ? 100 : limit;
+    const effectivePage = groupByMonth ? 1 : page;
+    let parsedYear: number | undefined;
+    let parsedMonth: number | undefined;
+    if (selectedMonth !== 'ALL') {
+      const [y, m] = selectedMonth.split('-').map(Number);
+      if (y && m) {
+        parsedYear = y;
+        parsedMonth = m;
+      }
+    }
     projectService.getProjects({
       search,
       category: selectedCategory as ProjectCategory | 'ALL',
       projectManagerId: selectedPM,
-      page,
-      limit,
+      year: parsedYear,
+      month: parsedMonth,
+      dateField: parsedYear ? 'startDate' : undefined,
+      page: effectivePage,
+      limit: effectiveLimit,
     })
       .then((res) => {
         startTransition(() => {
@@ -119,11 +135,64 @@ export default function ListProjectPage() {
         });
         showToast.error('Gagal mengambil daftar proyek.');
       });
-  }, [search, selectedCategory, selectedPM, page, limit]);
+  }, [search, selectedCategory, selectedPM, selectedMonth, groupByMonth, page, limit]);
 
   useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
+
+  const getProjectMonthKey = (proj: Project) => {
+    const raw = proj.startDate || proj.projectStarts || proj.createdAt;
+    if (!raw) return 'UNKNOWN';
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return 'UNKNOWN';
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${year}-${month}`;
+  };
+
+  const formatMonthLabel = (key: string) => {
+    if (key === 'UNKNOWN') return 'Tanpa Tanggal';
+    const [year, month] = key.split('-').map(Number);
+    if (!year || !month) return key;
+    return new Date(year, month - 1, 1).toLocaleDateString('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    });
+  };
+
+  const monthOptions = useMemo(() => {
+    const keySet = new Set<string>(
+      projects.map(getProjectMonthKey).filter((k) => k !== 'UNKNOWN')
+    );
+    const now = new Date();
+    for (let offset = -12; offset <= 6; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      keySet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    }
+    const keys = Array.from(keySet).sort((a, b) => b.localeCompare(a));
+    return [
+      { value: 'ALL', label: 'All Months' },
+      ...keys.map((k) => ({ value: k, label: formatMonthLabel(k) })),
+    ];
+  }, [projects]);
+
+  const displayedProjects = projects;
+
+  const groupedProjects = useMemo(() => {
+    const map = new Map<string, Project[]>();
+    for (const proj of displayedProjects) {
+      const key = getProjectMonthKey(proj);
+      const list = map.get(key) || [];
+      list.push(proj);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === 'UNKNOWN') return 1;
+      if (b === 'UNKNOWN') return -1;
+      return b.localeCompare(a);
+    });
+  }, [displayedProjects]);
 
   const handleDeleteConfirm = async () => {
     if (!deleteId) return;
@@ -216,6 +285,34 @@ export default function ListProjectPage() {
               </div>
             )}
 
+            <div className="w-full sm:w-44">
+              <Select
+                value={selectedMonth}
+                onChange={(e) => {
+                  setSelectedMonth(e.target.value);
+                  setPage(1);
+                }}
+                options={monthOptions}
+                className="py-2 text-xs bg-white border-slate-200 rounded-xl font-medium"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setGroupByMonth((prev) => !prev);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                groupByMonth
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              <span>Group per Bulan</span>
+            </button>
+
             {isFinancialRole && (
               <Link href="/projects/new" className="shrink-0">
                 <Button variant="primary" size="md" leftIcon={<Plus className="w-4 h-4" />}>
@@ -238,11 +335,152 @@ export default function ListProjectPage() {
             onRetry={fetchProjects}
             isRetrying={isLoading}
           />
-        ) : projects.length === 0 ? (
+        ) : displayedProjects.length === 0 ? (
           <EmptyState
             title="Tidak Ada Proyek Ditemukan"
             message="Coba ubah kata kunci pencarian atau filter yang digunakan."
           />
+        ) : groupByMonth ? (
+          <div className="space-y-6">
+            {groupedProjects.map(([monthKey, monthProjects]) => (
+              <div key={monthKey} className="border border-slate-200/80 rounded-xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200/80">
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-primary" />
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-800">
+                      {formatMonthLabel(monthKey)}
+                    </h3>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+                    {monthProjects.length} Project
+                  </span>
+                </div>
+                <div className="hidden md:block w-full overflow-hidden">
+                  <table className="w-full table-fixed text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-xs font-semibold text-slate-800 bg-white">
+                        <th className="py-3 pl-4 pr-2 text-left w-[26%]">Project Name</th>
+                        <th className="py-3 px-2 text-center w-[15%]">Category</th>
+                        <th className="py-3 px-2 text-center w-[15%]">Project Manager</th>
+                        {isFinancialRole && (
+                          <th className="py-3 px-2 text-center w-[15%]">Contract Value</th>
+                        )}
+                        <th className="py-3 px-2 text-center w-[13%]">Event Date</th>
+                        <th className="py-3 px-2 text-center w-[10%]">Status</th>
+                        <th className="py-3 pl-2 pr-4 text-center w-[6%] min-w-[75px]">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                      {monthProjects.map((proj) => (
+                        <tr key={proj.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3.5 pl-4 pr-2 text-left">
+                            <Link
+                              href={`/projects/${proj.id}`}
+                              className="font-semibold text-slate-800 hover:text-primary transition-colors block truncate"
+                              title={proj.name}
+                            >
+                              {proj.name}
+                            </Link>
+                          </td>
+                          <td className="py-3.5 px-2 text-center">
+                            <Badge
+                              variant={getCategoryBadgeVariant(proj.category)}
+                              size="sm"
+                              className="whitespace-nowrap uppercase tracking-wider text-[11px] font-bold"
+                            >
+                              {proj.category || 'Event'}
+                            </Badge>
+                          </td>
+                          <td className="py-3.5 px-2 text-center font-medium text-slate-600">
+                            <span className="block truncate" title={proj.projectManagerName || '-'}>
+                              {proj.projectManagerName || '-'}
+                            </span>
+                          </td>
+                          {isFinancialRole && (
+                            <td className="py-3.5 px-2 text-center text-slate-800 font-semibold whitespace-nowrap">
+                              {formatRupiah(proj.budget || 0)}
+                            </td>
+                          )}
+                          <td
+                            className="py-3.5 px-2 text-center text-slate-600 font-medium whitespace-nowrap"
+                            title={getEventDateFull(proj.startDate, proj.endDate)}
+                          >
+                            {formatEventDate(proj.startDate, proj.endDate)}
+                          </td>
+                          <td className="py-3.5 px-2 text-center">{getStatusBadge(proj.status)}</td>
+                          <td className="py-3.5 pl-2 pr-4 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <Link
+                                href={`/projects/${proj.id}`}
+                                className="p-1 rounded-lg text-blue-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                                title="View Detail"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </Link>
+                              {isFinancialRole && proj.status !== 'DONE' && proj.status !== 'COMPLETED' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => router.push(`/projects/${proj.id}/edit`)}
+                                    className="p-1 rounded-lg text-amber-500 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+                                    title="Edit Project"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteId(proj.id)}
+                                    className="p-1 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                    title="Delete Project"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="block md:hidden divide-y divide-slate-100 p-3 space-y-3">
+                  {monthProjects.map((proj) => (
+                    <div key={proj.id} className="p-4 rounded-xl bg-white space-y-3 border border-slate-100 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="font-semibold text-sm text-slate-900 leading-snug">{proj.name}</span>
+                        <div className="shrink-0">{getStatusBadge(proj.status)}</div>
+                      </div>
+                      <div className="flex flex-col gap-1 text-xs text-slate-500">
+                        <div className="flex justify-between items-center py-1">
+                          <span>Category:</span>
+                          <Badge variant={getCategoryBadgeVariant(proj.category)} size="sm">
+                            {proj.category || 'Event'}
+                          </Badge>
+                        </div>
+                        <div>PM: <span className="font-medium text-slate-700">{proj.projectManagerName || '-'}</span></div>
+                        <div>Date: <span className="text-slate-700">{formatEventDate(proj.startDate, proj.endDate)}</span></div>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-50">
+                        {isFinancialRole ? (
+                          <span>Value: <strong className="text-slate-800 text-[13px] ml-1">{formatRupiah(proj.budget || 0)}</strong></span>
+                        ) : (
+                          <span />
+                        )}
+                        <Link
+                          href={`/projects/${proj.id}`}
+                          className="p-1.5 rounded-lg text-blue-500 bg-blue-50 hover:bg-blue-100 transition-colors"
+                          title="View Detail"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <>
             {/* 1. TAMPILAN DESKTOP (TABLE) */}
@@ -253,14 +491,16 @@ export default function ListProjectPage() {
                     <th className="py-3.5 pl-4 pr-2 text-left w-[26%]">Project Name</th>
                     <th className="py-3.5 px-2 text-center w-[15%]">Category</th>
                     <th className="py-3.5 px-2 text-center w-[15%]">Project Manager</th>
-                    <th className="py-3.5 px-2 text-center w-[15%]">Contract Value</th>
+                    {isFinancialRole && (
+                      <th className="py-3.5 px-2 text-center w-[15%]">Contract Value</th>
+                    )}
                     <th className="py-3.5 px-2 text-center w-[13%]">Event Date</th>
                     <th className="py-3.5 px-2 text-center w-[10%]">Status</th>
                     <th className="py-3.5 pl-2 pr-4 text-center w-[6%] min-w-[75px]">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                  {projects.map((proj) => (
+                  {displayedProjects.map((proj) => (
                     <tr key={proj.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3.5 pl-4 pr-2 text-left">
                         <Link
@@ -285,9 +525,11 @@ export default function ListProjectPage() {
                           {proj.projectManagerName || '-'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-2 text-center text-slate-800 font-semibold whitespace-nowrap">
-                        {formatRupiah(proj.budget || 0)}
-                      </td>
+                      {isFinancialRole && (
+                        <td className="py-3.5 px-2 text-center text-slate-800 font-semibold whitespace-nowrap">
+                          {formatRupiah(proj.budget || 0)}
+                        </td>
+                      )}
                       <td
                         className="py-3.5 px-2 text-center text-slate-600 font-medium whitespace-nowrap"
                         title={getEventDateFull(proj.startDate, proj.endDate)}
@@ -334,7 +576,7 @@ export default function ListProjectPage() {
 
             {/* 2. TAMPILAN MOBILE (CARD VIEW) */}
             <div className="block md:hidden divide-y divide-slate-100 -mx-2 px-2">
-              {projects.map((proj) => (
+              {displayedProjects.map((proj) => (
                 <div key={proj.id} className="p-4 rounded-xl bg-white space-y-3 border border-slate-100 my-3 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <span className="font-semibold text-sm text-slate-900 leading-snug">{proj.name}</span>
@@ -351,7 +593,11 @@ export default function ListProjectPage() {
                     <div>Date: <span className="text-slate-700">{formatEventDate(proj.startDate, proj.endDate)}</span></div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-50">
-                    <span>Value: <strong className="text-slate-800 text-[13px] ml-1">{formatRupiah(proj.budget || 0)}</strong></span>
+                    {isFinancialRole ? (
+                      <span>Value: <strong className="text-slate-800 text-[13px] ml-1">{formatRupiah(proj.budget || 0)}</strong></span>
+                    ) : (
+                      <span />
+                    )}
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/projects/${proj.id}`}

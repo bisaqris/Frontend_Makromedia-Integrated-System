@@ -132,20 +132,26 @@ export default function InvoiceDetailPage() {
 
   const lineItems = item.lineItems ?? [];
   const subTotal = lineItems.reduce((sum, lineItem) => sum + lineItem.subTotal, 0);
-  const discountPercent = item.discountPercent ?? 0;
-  const effectivePphPercent = (item.pph !== undefined && item.pph > 0 && subTotal > 0)
-    ? Math.round((item.pph / subTotal) * 100 * 10) / 10
-    : invoiceSetting.pphPercent;
-  const effectivePph = (item.pph !== undefined && item.pph > 0)
-    ? item.pph
-    : (subTotal * effectivePphPercent) / 100;
+  const discountAmount = item.discountAmount ?? (subTotal * (item.discountPercent ?? 0)) / 100;
+  const taxableBase = Math.max(0, subTotal - discountAmount);
+  const effectivePphPercent =
+    item.taxPercent !== undefined
+      ? item.taxPercent
+      : item.pph !== undefined && item.pph > 0 && taxableBase > 0
+        ? Math.round((item.pph / taxableBase) * 100 * 10) / 10
+        : invoiceSetting.pphPercent;
+  const effectivePph =
+    item.pph !== undefined ? item.pph : (taxableBase * effectivePphPercent) / 100;
   const previousPayment = item.previousPayment ?? 0;
-  const contractVal = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
+  const contractVal = Math.max(0, taxableBase + effectivePph);
   const invoiceAmount = Math.max(0, contractVal - previousPayment);
   const signerName = cleanSignerName(invoiceSetting.signerName || '');
   const signerPosition = invoiceSetting.signerPosition || '';
   const bankAccounts = invoiceSetting.bankAccounts ?? [];
-  const termsList = invoiceSetting.termsOfCondition ?? [];
+  const termsList =
+    item.termsOfCondition && item.termsOfCondition.length > 0
+      ? item.termsOfCondition
+      : (invoiceSetting.termsOfCondition ?? []);
   const paymentInstruction = invoiceSetting.paymentInstruction || item.paymentInstruction || '';
 
   return (
@@ -306,7 +312,7 @@ export default function InvoiceDetailPage() {
           </div>
           <div className="flex justify-between items-center text-slate-600 font-medium">
             <span>Diskon</span>
-            <span className="font-bold text-slate-800">{discountPercent}%</span>
+            <span className="font-bold text-slate-800">- {formatRupiahWithSpace(discountAmount)}</span>
           </div>
           <div className="flex justify-between items-center text-slate-600 font-medium">
             <span>PPH ({effectivePphPercent}%)</span>

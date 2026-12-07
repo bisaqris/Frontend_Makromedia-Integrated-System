@@ -105,6 +105,8 @@ export interface ApplicationCostItem {
   // Rincian pekerjaan, pembayaran, dan rekening
   lineItems?: ApplicationCostLineItem[];
   discountPercent?: number;
+  discountAmount?: number;
+  taxPercent?: number;
   pph?: number;
   previousPayment?: number;
   bankAccounts?: ApplicationCostBankAccount[];

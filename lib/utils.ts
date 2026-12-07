@@ -114,3 +114,10 @@ export const normalizeUrl = (urlString?: string | null): string => {
   if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
   return `https://${clean}`;
 };
+
+/** Faktor pengali periode numerik (selaras dengan periodFactor BE; kosong/<=0 dianggap 1). */
+export const getPeriodFactor = (period?: string | number | null): number => {
+  if (period === null || period === undefined) return 1;
+  const n = Number(String(period).trim());
+  return Number.isFinite(n) && n > 0 ? n : 1;
+};

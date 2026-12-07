@@ -3,6 +3,7 @@ import { Role } from './user';
 export type ManpowerStatus = 'AVAILABLE' | 'ASSIGNED' | 'ON_LEAVE' | 'INACTIVE';
 export type EmploymentStatus = 'Fulltime' | 'Parttime' | 'Internship' | 'Freelance';
 export type Gender = 'Male' | 'Female';
+export type ManpowerType = 'INDIVIDUAL' | 'VENDOR';
 
 export interface Skill {
   id: string;
@@ -66,6 +67,7 @@ export interface ManpowerRecord {
   position: string;
   positionId?: string;
   role: Role;
+  type?: ManpowerType;
   /** Akun user yang terhubung dengan data manpower ini (jika ada). */
   userId?: string;
   employmentStatus: EmploymentStatus;

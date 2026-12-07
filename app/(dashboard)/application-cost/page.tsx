@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Eye, ChevronDown, ArrowLeft, ArrowRight, Search, Loader2 } from 'lucide-react';
+import { Eye, ChevronDown, ArrowLeft, ArrowRight, Search, Loader2, FileSpreadsheet } from 'lucide-react';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 import { showToast } from '@/components/ui/Toast';
 import ErrorState from '@/components/shared/ErrorState';
 import { formatDateID } from '@/lib/utils';
+import { exportRowsToExcel } from '@/lib/excel';
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
@@ -106,6 +107,27 @@ export default function ApplicationCostPage() {
   const handleDataPerPageChange = (newLimit: number) => {
     setDataPerPage(newLimit);
     setCurrentPage(1);
+  };
+
+  const handleExportExcel = () => {
+    if (filteredItems.length === 0) {
+      showToast.error('Tidak ada data untuk diexport.');
+      return;
+    }
+    const rows = filteredItems.map((item, idx) => ({
+      No: idx + 1,
+      'Project Name': item.projectName,
+      'Document Type': item.applicationDocument,
+      'Total (Rp)': item.totalCost,
+      'Application Date': formatDateID(item.applicationDate),
+      Status: item.status,
+    }));
+    exportRowsToExcel(
+      rows,
+      'Application Cost',
+      `laporan-application-cost-${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
+    showToast.success('Laporan berhasil diexport ke Excel.');
   };
 
   const renderStatusBadge = (status: ApplicationCostStatus) => {
@@ -208,6 +230,17 @@ export default function ApplicationCostPage() {
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
+
+            {canViewFinancialDocs && (
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Export Excel</span>
+              </button>
+            )}
           </div>
         </div>
 

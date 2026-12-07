@@ -374,6 +374,9 @@ export interface GetProjectsParams {
   category?: ProjectCategory | 'ALL';
   projectManagerId?: string | 'ALL';
   status?: string;
+  year?: number;
+  month?: number;
+  dateField?: 'eventDate' | 'startDate';
   page?: number;
   limit?: number;
 }

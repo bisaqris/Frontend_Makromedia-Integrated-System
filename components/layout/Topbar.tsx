@@ -19,9 +19,9 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   '/projects/new': { title: 'Add New Project', subtitle: 'Add new project' },
   '/projects/history': { title: 'History Project', subtitle: 'List of All Projects That Already Done' },
   '/application-cost': { title: 'List Application Cost', subtitle: 'List of Application Cost' },
-  '/manpower': { title: 'Data Manpower', subtitle: 'List of All Manpower' },
-  '/manpower/new': { title: 'Add New Manpower', subtitle: 'Add new Manpower' },
-  '/manpower/skills': { title: 'Skill Management', subtitle: 'List of Man Power Skill Sets' },
+  '/manpower': { title: 'Data Manpower / Vendor', subtitle: 'List of All Manpower & Vendor' },
+  '/manpower/new': { title: 'Add Manpower / Vendor', subtitle: 'Add new Manpower / Vendor' },
+  '/manpower/skills': { title: 'Skill Management', subtitle: 'List of Manpower / Vendor Skill Sets' },
   '/clients/pic': { title: 'Data PIC Client', subtitle: 'List of All PIC Client' },
   '/clients/pic/new': { title: 'Add New PIC Client', subtitle: 'Add new PIC Client' },
   '/clients/company': { title: 'List Client Company', subtitle: 'List of All Client Company' },
@@ -75,10 +75,10 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar }) => {
       return { title: 'Detail PIC Client', subtitle: 'Detail PIC Client Information' };
     }
     if (pathname.startsWith('/manpower/') && pathname.endsWith('/edit')) {
-      return { title: 'Edit Manpower', subtitle: 'Edit Manpower Information' };
+      return { title: 'Edit Manpower / Vendor', subtitle: 'Edit Manpower / Vendor Information' };
     }
     if (pathname.startsWith('/manpower/')) {
-      return { title: 'Detail Manpower', subtitle: 'Detail Manpower' };
+      return { title: 'Detail Manpower / Vendor', subtitle: 'Detail Manpower / Vendor' };
     }
     if (pathname.startsWith('/projects/') && pathname.endsWith('/edit')) {
       return { title: 'Edit Project', subtitle: 'Perbarui rincian data proyek' };

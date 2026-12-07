@@ -206,7 +206,9 @@ export default function HistoryProjectPage() {
                     <th className="py-3.5 pl-4 pr-2 text-left w-[26%]">Project Name</th>
                     <th className="py-3.5 px-2 text-center w-[15%]">Category</th>
                     <th className="py-3.5 px-2 text-center w-[15%]">Project Manager</th>
-                    <th className="py-3.5 px-2 text-center w-[15%]">Contract Value</th>
+                    {isFinancialRole && (
+                      <th className="py-3.5 px-2 text-center w-[15%]">Contract Value</th>
+                    )}
                     <th className="py-3.5 px-2 text-center w-[13%]">Event Date</th>
                     <th className="py-3.5 px-2 text-center w-[10%]">Status</th>
                     <th className="py-3.5 pl-2 pr-4 text-center w-[6%] min-w-[75px]">Action</th>
@@ -238,9 +240,11 @@ export default function HistoryProjectPage() {
                           {proj.projectManagerName || '-'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-2 text-center text-slate-800 font-semibold whitespace-nowrap">
-                        {formatRupiah(proj.budget || 0)}
-                      </td>
+                      {isFinancialRole && (
+                        <td className="py-3.5 px-2 text-center text-slate-800 font-semibold whitespace-nowrap">
+                          {formatRupiah(proj.budget || 0)}
+                        </td>
+                      )}
                       <td
                         className="py-3.5 px-2 text-center text-slate-600 font-medium whitespace-nowrap"
                         title={getEventDateFull(proj.startDate, proj.endDate)}
@@ -290,7 +294,11 @@ export default function HistoryProjectPage() {
                     <div>Date: <span className="text-slate-700">{formatEventDate(proj.startDate, proj.endDate)}</span></div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-50">
-                    <span>Value: <strong className="text-slate-800 text-[13px] ml-1">{formatRupiah(proj.budget || 0)}</strong></span>
+                    {isFinancialRole ? (
+                      <span>Value: <strong className="text-slate-800 text-[13px] ml-1">{formatRupiah(proj.budget || 0)}</strong></span>
+                    ) : (
+                      <span />
+                    )}
                     <Link
                       href={`/projects/${proj.id}`}
                       className="p-1.5 rounded-lg text-blue-500 bg-blue-50 hover:bg-blue-100 transition-colors"

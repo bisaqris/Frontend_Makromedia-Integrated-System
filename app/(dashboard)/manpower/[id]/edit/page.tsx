@@ -10,7 +10,7 @@ import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
 import { skillService } from '@/lib/services/skillService';
 import { userService } from '@/lib/services/userService';
-import { EmploymentStatus, Gender, Position } from '@/types/manpower';
+import { EmploymentStatus, Gender, ManpowerType, Position } from '@/types/manpower';
 import { Role } from '@/types/user';
 export default function EditManpowerPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
@@ -45,6 +45,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
     detailAddress: '',
     employmentStatus: '',
     role: 'PRODUKSI' as Role,
+    type: 'INDIVIDUAL' as ManpowerType,
     position: '',
     bankAccount: '',
     accountNumber: '',
@@ -92,6 +93,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
           detailAddress: record.detailAddress || '',
           employmentStatus: record.employmentStatus || 'Fulltime',
           role: (record.role as Role) || 'PRODUKSI',
+          type: record.type || 'INDIVIDUAL',
           position: posNames.includes(record.position || '') ? (record.position || '') : '',
           bankAccount: record.bankName || '',
           accountNumber: record.accountNumber || '',
@@ -241,6 +243,7 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
         positionId,
         employmentStatus: formData.employmentStatus as EmploymentStatus,
         role: formData.role as Role,
+        type: formData.type,
         skills: selectedSkills,
         province: formData.province,
         city: formData.city,
@@ -499,6 +502,19 @@ export default function EditManpowerPage({ params }: { params: Promise<{ id: str
                 <option value="Parttime">Part Time</option>
                 <option value="Freelance">Freelance</option>
                 <option value="Internship">Internship</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tipe (Perorangan / Vendor)</label>
+              <select
+                name="type"
+                value={formData.type}
+                onChange={handleChange}
+                className="w-full h-[42px] px-3.5 py-2 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-primary bg-white transition-colors"
+              >
+                <option value="INDIVIDUAL">Perorangan (Individual)</option>
+                <option value="VENDOR">Vendor / Pihak Ketiga</option>
               </select>
             </div>
 

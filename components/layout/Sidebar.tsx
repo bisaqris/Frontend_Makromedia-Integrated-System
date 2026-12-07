@@ -83,9 +83,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen: propIsOpen, onClose: p
           ],
         },
         {
-          title: 'manpower',
+          title: 'manpower / vendor',
           items: [
-            { title: 'List Data Employee', href: '/manpower', icon: <Users className="w-4 h-4" /> },
+            { title: 'List Manpower / Vendor', href: '/manpower', icon: <Users className="w-4 h-4" /> },
             { title: 'Data Skill', href: '/manpower/skills', icon: <Award className="w-4 h-4" /> },
             { title: 'Data Position', href: '/manpower/positions', icon: <SquareUserRound className="w-4 h-4" /> },
           ],

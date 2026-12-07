@@ -7,6 +7,16 @@ import {
   ProjectTask,
 } from '@/types/project';
 
+export interface ProjectAttachmentItem {
+  id: string;
+  projectId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  uploadedBy?: { id: string; name: string; role?: string } | null;
+}
+
 interface BackendProductionCost {
   id: string;
   projectId: string;
@@ -164,12 +174,13 @@ export const projectWorkflowService = {
   async createQuotation(
     projectId: string,
     items: ProjectCostItem[],
-    options?: { discountPercent?: number; taxAmount?: number; notes?: string }
+    options?: { discountPercent?: number; discountAmount?: number; taxAmount?: number; notes?: string }
   ): Promise<ProjectCostItem[]> {
     const response = await apiClient.post<BackendDocument>('/quotations', {
       projectId,
       quotationNumber: `QUO-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       discountPercent: options?.discountPercent ?? 0,
+      discountAmount: options?.discountAmount ?? 0,
       taxAmount: options?.taxAmount ?? 0,
       notes: options?.notes,
       items: items.map((item) => ({
@@ -187,13 +198,28 @@ export const projectWorkflowService = {
   async createInvoice(
     projectId: string,
     items: ProjectCostItem[],
-    options?: { dueDate?: string; notes?: string }
+    options?: {
+      dueDate?: string;
+      notes?: string;
+      downPayment?: number;
+      paymentTermLabel?: string;
+      discountAmount?: number;
+      taxPercent?: number;
+      taxAmount?: number;
+      termsOfCondition?: string[];
+    }
   ): Promise<ProjectCostItem[]> {
     const response = await apiClient.post<BackendDocument>('/invoices', {
       projectId,
       invoiceNumber: `INV-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       dueDate: options?.dueDate || undefined,
       notes: options?.notes,
+      downPayment: options?.downPayment ?? 0,
+      paymentTermLabel: options?.paymentTermLabel || undefined,
+      discountAmount: options?.discountAmount ?? 0,
+      taxPercent: options?.taxPercent ?? 0,
+      taxAmount: options?.taxAmount,
+      termsOfCondition: options?.termsOfCondition,
       items: items.map((item) => ({
         item: item.description,
         description: item.executor,
@@ -306,5 +332,46 @@ export const projectWorkflowService = {
 
   async deleteProgress(projectId: string, progressId: string): Promise<void> {
     await apiClient.delete(`/projects/${projectId}/progress/${progressId}`);
+  },
+
+  async getAttachments(projectId: string): Promise<ProjectAttachmentItem[]> {
+    const response = await apiClient.get<ProjectAttachmentItem[]>(
+      `/projects/${projectId}/attachments`
+    );
+    return response.data;
+  },
+
+  async uploadAttachment(projectId: string, file: File): Promise<ProjectAttachmentItem> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post<ProjectAttachmentItem>(
+      `/projects/${projectId}/attachments`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return response.data;
+  },
+
+  async downloadAttachment(
+    projectId: string,
+    attachmentId: string,
+    fileName: string
+  ): Promise<void> {
+    const response = await apiClient.get<Blob>(
+      `/projects/${projectId}/attachments/${attachmentId}/download`,
+      { responseType: 'blob' }
+    );
+    const url = window.URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  async deleteAttachment(projectId: string, attachmentId: string): Promise<void> {
+    await apiClient.delete(`/projects/${projectId}/attachments/${attachmentId}`);
   },
 };

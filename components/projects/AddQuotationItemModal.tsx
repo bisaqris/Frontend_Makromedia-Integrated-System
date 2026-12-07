@@ -5,7 +5,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { ProjectCostItem } from '@/types/project';
-import { formatNominal } from '@/lib/utils';
+import { formatNominal, getPeriodFactor } from '@/lib/utils';
 
 interface AddQuotationItemModalProps {
   isOpen: boolean;
@@ -53,7 +53,7 @@ export const AddQuotationItemModal: React.FC<AddQuotationItemModalProps> = ({
         setUnitCost('');
         setQuantity(1);
         setFreq(1);
-        setPeriod('hari');
+        setPeriod('1');
       }
     }
   }
@@ -61,7 +61,8 @@ export const AddQuotationItemModal: React.FC<AddQuotationItemModalProps> = ({
   const numericUnitCost = typeof unitCost === 'number' ? unitCost : 0;
   const numericQuantity = typeof quantity === 'number' ? quantity : 0;
   const numericFreq = typeof freq === 'number' ? freq : 1;
-  const calculatedTotal = numericUnitCost * numericQuantity * (numericFreq || 1);
+  const calculatedTotal =
+    numericUnitCost * numericQuantity * (numericFreq || 1) * getPeriodFactor(period);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +87,7 @@ export const AddQuotationItemModal: React.FC<AddQuotationItemModalProps> = ({
       quantity: numericQuantity || 1,
       unit: 'Paket',
       freq: numericFreq || 1,
-      period: period.trim() || 'hari',
+      period: period.trim() || '1',
       totalCost: calculatedTotal,
     });
 
@@ -192,10 +193,12 @@ export const AddQuotationItemModal: React.FC<AddQuotationItemModalProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Satuan Periode
+              Periode (Angka)
             </label>
             <Input
-              placeholder="hari / event / sesi"
+              type="number"
+              min={1}
+              placeholder="1"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
             />

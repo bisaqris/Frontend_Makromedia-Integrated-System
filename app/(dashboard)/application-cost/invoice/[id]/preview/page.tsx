@@ -170,18 +170,24 @@ export default function InvoicePreviewPage() {
   const signatureUrl = invoiceSetting.signerSignatureUrl || '';
   const lineItems = item.lineItems ?? [];
   const subTotal = lineItems.reduce((sum, lineItem) => sum + lineItem.subTotal, 0);
-  const discountPercent = item.discountPercent ?? 0;
-  const effectivePphPercent = (item.pph !== undefined && item.pph > 0 && subTotal > 0)
-    ? Math.round((item.pph / subTotal) * 100 * 10) / 10
-    : invoiceSetting.pphPercent;
-  const effectivePph = (item.pph !== undefined && item.pph > 0)
-    ? item.pph
-    : (subTotal * effectivePphPercent) / 100;
-  const calculatedContractAmount = Math.max(0, subTotal - (subTotal * discountPercent) / 100 + effectivePph);
+  const discountAmount = item.discountAmount ?? (subTotal * (item.discountPercent ?? 0)) / 100;
+  const taxableBase = Math.max(0, subTotal - discountAmount);
+  const effectivePphPercent =
+    item.taxPercent !== undefined
+      ? item.taxPercent
+      : item.pph !== undefined && item.pph > 0 && taxableBase > 0
+        ? Math.round((item.pph / taxableBase) * 100 * 10) / 10
+        : invoiceSetting.pphPercent;
+  const effectivePph =
+    item.pph !== undefined ? item.pph : (taxableBase * effectivePphPercent) / 100;
+  const calculatedContractAmount = Math.max(0, taxableBase + effectivePph);
   const previousPayment = item.previousPayment ?? 0;
   const invoiceAmount = Math.max(0, calculatedContractAmount - previousPayment);
   const bankAccounts = invoiceSetting.bankAccounts ?? [];
-  const termsList = invoiceSetting.termsOfCondition ?? [];
+  const termsList =
+    item.termsOfCondition && item.termsOfCondition.length > 0
+      ? item.termsOfCondition
+      : (invoiceSetting.termsOfCondition ?? []);
   const paymentInstruction = invoiceSetting.paymentInstruction || item.paymentInstruction || '';
 
   return (

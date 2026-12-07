@@ -105,7 +105,7 @@ export default function DetailManpowerPage({ params }: { params: Promise<{ id: s
           </div>
 
           <div>
-            <p className="text-xs text-gray-400 font-medium">Position / Role</p>
+            <p className="text-xs text-gray-400 font-medium">Position (Internal)</p>
             <p className="text-sm font-semibold text-gray-900 mt-1">{data.position || '-'}</p>
           </div>
 
@@ -115,12 +115,19 @@ export default function DetailManpowerPage({ params }: { params: Promise<{ id: s
           </div>
 
           <div>
+            <p className="text-xs text-gray-400 font-medium">Tipe</p>
+            <p className="text-sm font-semibold text-gray-900 mt-1">
+              {data.type === 'VENDOR' ? 'Vendor / Pihak Ketiga' : 'Perorangan (Individual)'}
+            </p>
+          </div>
+
+          <div>
             <p className="text-xs text-gray-400 font-medium">Join Date</p>
             <p className="text-sm font-semibold text-gray-900 mt-1">{formatDate(data.joinDate || '-')}</p>
           </div>
 
           <div className="md:col-span-2">
-            <p className="text-xs text-gray-400 font-medium">Skill & Expertise</p>
+            <p className="text-xs text-gray-400 font-medium">Skill & Kompetensi (Multi-Role)</p>
             {data.skills && data.skills.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 mt-1.5">
                 {data.skills.map((sk) => (
