@@ -121,3 +121,13 @@ export const getPeriodFactor = (period?: string | number | null): number => {
   const n = Number(String(period).trim());
   return Number.isFinite(n) && n > 0 ? n : 1;
 };
+
+/** Pastikan respons list dari API selalu berupa array aman (menghindari `.map is not a function`). */
+export const unwrapArray = <T = unknown>(raw: unknown): T[] => {
+  if (Array.isArray(raw)) return raw as T[];
+  if (raw && typeof raw === 'object' && 'data' in raw) {
+    const inner = (raw as { data: unknown }).data;
+    if (Array.isArray(inner)) return inner as T[];
+  }
+  return [];
+};

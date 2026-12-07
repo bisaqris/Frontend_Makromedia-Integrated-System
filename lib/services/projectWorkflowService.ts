@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
+import { unwrapArray } from '@/lib/utils';
 import {
   PaymentHistoryItem,
   ProjectCostItem,
@@ -102,7 +103,7 @@ const mapPayment = (payment: BackendPayment): PaymentHistoryItem => ({
 });
 
 const mapDocumentItems = (document: BackendDocument, projectId: string): ProjectCostItem[] =>
-  document.items.map((item) => ({
+  (Array.isArray(document?.items) ? document.items : []).map((item) => ({
     id: item.id,
     projectId,
     category: '',
@@ -121,17 +122,17 @@ export const projectWorkflowService = {
     const response = await apiClient.get<BackendProductionCost[]>(
       `/production-costs/project/${projectId}`
     );
-    return response.data.map(mapCost);
+    return unwrapArray<BackendProductionCost>(response.data).map(mapCost);
   },
 
   async getTasks(projectId: string): Promise<ProjectTask[]> {
     const response = await apiClient.get<BackendTask[]>(`/projects/${projectId}/tasks`);
-    return response.data.map(mapTask);
+    return unwrapArray<BackendTask>(response.data).map(mapTask);
   },
 
   async getPayments(projectId: string): Promise<PaymentHistoryItem[]> {
     const response = await apiClient.get<BackendPayment[]>(`/projects/${projectId}/payments`);
-    return response.data.map(mapPayment);
+    return unwrapArray<BackendPayment>(response.data).map(mapPayment);
   },
 
   async createProductionCost(
@@ -176,23 +177,43 @@ export const projectWorkflowService = {
     items: ProjectCostItem[],
     options?: { discountPercent?: number; discountAmount?: number; taxAmount?: number; notes?: string }
   ): Promise<ProjectCostItem[]> {
-    const response = await apiClient.post<BackendDocument>('/quotations', {
+    const sanitizedItems = items.map((item) => ({
+      item: String(item.description || 'Item').trim() || 'Item',
+      description: item.executor ? String(item.executor) : undefined,
+      unitPrice: Math.max(0, Number(item.unitCost) || 0),
+      quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+      frequency: Math.max(1, Math.round(Number(item.freq) || 1)),
+      period:
+        item.period !== null && item.period !== undefined && String(item.period).trim() !== ''
+          ? String(item.period).trim()
+          : undefined,
+    }));
+
+    const basePayload = {
       projectId,
       quotationNumber: `QUO-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-      discountPercent: options?.discountPercent ?? 0,
-      discountAmount: options?.discountAmount ?? 0,
-      taxAmount: options?.taxAmount ?? 0,
-      notes: options?.notes,
-      items: items.map((item) => ({
-        item: item.description,
-        description: item.executor,
-        unitPrice: item.unitCost,
-        quantity: item.quantity,
-        frequency: item.freq || 1,
-        period: item.period || undefined,
-      })),
-    });
-    return mapDocumentItems(response.data, projectId);
+      discountPercent: Math.max(0, Number(options?.discountPercent) || 0),
+      taxAmount: Math.max(0, Number(options?.taxAmount) || 0),
+      ...(options?.notes ? { notes: options.notes } : {}),
+      items: sanitizedItems,
+    };
+
+    try {
+      const response = await apiClient.post<BackendDocument>('/quotations', {
+        ...basePayload,
+        discountAmount: Math.max(0, Number(options?.discountAmount) || 0),
+      });
+      return mapDocumentItems(response.data, projectId);
+    } catch (err: unknown) {
+      const msg = JSON.stringify(
+        (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message ?? ''
+      );
+      if (msg.includes('should not exist')) {
+        const response = await apiClient.post<BackendDocument>('/quotations', basePayload);
+        return mapDocumentItems(response.data, projectId);
+      }
+      throw err;
+    }
   },
 
   async createInvoice(
@@ -209,27 +230,55 @@ export const projectWorkflowService = {
       termsOfCondition?: string[];
     }
   ): Promise<ProjectCostItem[]> {
-    const response = await apiClient.post<BackendDocument>('/invoices', {
+    const sanitizedItems = items.map((item) => ({
+      item: String(item.description || 'Item').trim() || 'Item',
+      description: item.executor ? String(item.executor) : undefined,
+      unitPrice: Math.max(0, Number(item.unitCost) || 0),
+      quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+      frequency: Math.max(1, Math.round(Number(item.freq) || 1)),
+      period:
+        item.period !== null && item.period !== undefined && String(item.period).trim() !== ''
+          ? String(item.period).trim()
+          : undefined,
+    }));
+
+    const basePayload = {
       projectId,
       invoiceNumber: `INV-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-      dueDate: options?.dueDate || undefined,
-      notes: options?.notes,
-      downPayment: options?.downPayment ?? 0,
-      paymentTermLabel: options?.paymentTermLabel || undefined,
-      discountAmount: options?.discountAmount ?? 0,
-      taxPercent: options?.taxPercent ?? 0,
-      taxAmount: options?.taxAmount,
-      termsOfCondition: options?.termsOfCondition,
-      items: items.map((item) => ({
-        item: item.description,
-        description: item.executor,
-        unitPrice: item.unitCost,
-        quantity: item.quantity,
-        frequency: item.freq || 1,
-        period: item.period || undefined,
-      })),
-    });
-    return mapDocumentItems(response.data, projectId);
+      ...(options?.dueDate ? { dueDate: options.dueDate } : {}),
+      ...(options?.notes ? { notes: options.notes } : {}),
+      downPayment: Math.max(0, Number(options?.downPayment) || 0),
+      ...(options?.paymentTermLabel?.trim()
+        ? { paymentTermLabel: options.paymentTermLabel.trim() }
+        : {}),
+      items: sanitizedItems,
+    };
+
+    const fullPayload = {
+      ...basePayload,
+      discountAmount: Math.max(0, Number(options?.discountAmount) || 0),
+      taxPercent: Math.min(100, Math.max(0, Number(options?.taxPercent) || 0)),
+      ...(options?.taxAmount !== undefined
+        ? { taxAmount: Math.max(0, Number(options.taxAmount) || 0) }
+        : {}),
+      ...(Array.isArray(options?.termsOfCondition) && options.termsOfCondition.length > 0
+        ? { termsOfCondition: options.termsOfCondition }
+        : {}),
+    };
+
+    try {
+      const response = await apiClient.post<BackendDocument>('/invoices', fullPayload);
+      return mapDocumentItems(response.data, projectId);
+    } catch (err: unknown) {
+      const msg = JSON.stringify(
+        (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message ?? ''
+      );
+      if (msg.includes('should not exist')) {
+        const response = await apiClient.post<BackendDocument>('/invoices', basePayload);
+        return mapDocumentItems(response.data, projectId);
+      }
+      throw err;
+    }
   },
 
   async createTask(
@@ -287,7 +336,7 @@ export const projectWorkflowService = {
 
   async getLinks(projectId: string): Promise<ProjectLink[]> {
     const response = await apiClient.get<ProjectLink[]>(`/projects/${projectId}/links`);
-    return response.data;
+    return unwrapArray<ProjectLink>(response.data);
   },
 
   async createLink(
@@ -316,7 +365,7 @@ export const projectWorkflowService = {
 
   async getProgress(projectId: string): Promise<ProjectProgress[]> {
     const response = await apiClient.get<ProjectProgress[]>(`/projects/${projectId}/progress`);
-    return response.data;
+    return unwrapArray<ProjectProgress>(response.data);
   },
 
   async createProgress(
@@ -338,7 +387,7 @@ export const projectWorkflowService = {
     const response = await apiClient.get<ProjectAttachmentItem[]>(
       `/projects/${projectId}/attachments`
     );
-    return response.data;
+    return unwrapArray<ProjectAttachmentItem>(response.data);
   },
 
   async uploadAttachment(projectId: string, file: File): Promise<ProjectAttachmentItem> {

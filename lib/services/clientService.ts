@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
+import { unwrapArray } from '@/lib/utils';
 import {
   ClientCompany,
   ClientPIC,
@@ -102,7 +103,7 @@ const picPayload = (data: Partial<CreateClientPICDTO>, companyClientId?: string)
 export const companyClientService = {
   getCompanies: async (): Promise<ClientCompany[]> => {
     const response = await apiClient.get<BackendCompanyClient[]>('/company-clients');
-    return response.data.map(mapCompany);
+    return unwrapArray<BackendCompanyClient>(response.data).map(mapCompany);
   },
 
   getById: async (id: string): Promise<ClientCompany | null> => {
@@ -137,7 +138,7 @@ export const companyClientService = {
 export const picClientService = {
   getPICs: async (): Promise<ClientPIC[]> => {
     const response = await apiClient.get<BackendClient[]>('/clients');
-    return response.data.map(mapPIC);
+    return unwrapArray<BackendClient>(response.data).map(mapPIC);
   },
 
   getById: async (id: string): Promise<ClientPIC | null> => {

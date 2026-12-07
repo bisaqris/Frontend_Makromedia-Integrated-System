@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
+import { getPeriodFactor, unwrapArray } from '@/lib/utils';
 import { Project, ProjectCategory, ProjectLink } from '@/types/project';
 
 interface BackendProject {
@@ -360,8 +361,9 @@ const syncProjectLinks = async (projectId: string, project: Partial<Project>) =>
   if (project.deliverablesLink === undefined && project.additionalLinks === undefined) return;
 
   const existing = await apiClient.get<Array<{ id: string }>>(`/projects/${projectId}/links`);
+  const existingLinks = unwrapArray<{ id: string }>(existing.data);
   await Promise.all(
-    existing.data.map((link) => apiClient.delete(`/projects/${projectId}/links/${link.id}`))
+    existingLinks.map((link) => apiClient.delete(`/projects/${projectId}/links/${link.id}`))
   );
 
   for (const link of buildLinkInputs(project)) {
@@ -398,10 +400,15 @@ export const projectService = {
     // projectManagerId is filtered locally because the backend query DTO does not support it.
     delete apiParams.projectManagerId;
 
-    const response = await apiClient.get<BackendPaginatedProjects>('/projects', {
+    const response = await apiClient.get<BackendPaginatedProjects | BackendProject[]>('/projects', {
       params: apiParams,
     });
-    let list = response.data.data.map(mapBackendProject);
+    const rawList = unwrapArray<BackendProject>(response.data);
+    let list = rawList.map(mapBackendProject);
+    const metaTotal =
+      response.data && !Array.isArray(response.data) && response.data.meta?.total != null
+        ? response.data.meta.total
+        : list.length;
     const projectManagerFilter = params?.projectManagerId;
     if (projectManagerFilter && projectManagerFilter !== 'ALL') {
       list = list.filter(
@@ -415,7 +422,7 @@ export const projectService = {
       total:
         projectManagerFilter && projectManagerFilter !== 'ALL'
           ? list.length
-          : response.data.meta.total,
+          : metaTotal,
     };
   },
 

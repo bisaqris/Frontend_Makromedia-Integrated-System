@@ -223,6 +223,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const [isDeletingCostItem, setIsDeletingCostItem] = useState(false);
 
   useEffect(() => {
+    if (isProduksi) {
+      setIsLoadingAssignees(false);
+      return;
+    }
     let isMounted = true;
     userService.getProductionTeam().then((users) => {
       if (isMounted && Array.isArray(users)) {
@@ -241,7 +245,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       if (isMounted) setIsLoadingAssignees(false);
     });
     return () => { isMounted = false; };
-  }, []);
+  }, [isProduksi]);
 
   const [isAddCostModalOpen, setIsAddCostModalOpen] = useState<boolean>(false);
   const [editingCostItem, setEditingCostItem] = useState<ProjectCostItem | null>(null);
@@ -271,12 +275,14 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     Boolean(project.invoiceItems?.length)
   );
   const [quotationDiscount, setQuotationDiscount] = useState<number>(0);
+  const [quotationDiscountType, setQuotationDiscountType] = useState<'PERCENT' | 'NOMINAL'>('NOMINAL');
   const [quotationPph, setQuotationPph] = useState<number>(() =>
     invoiceSettingService.getSetting().pphPercent
   );
   const [isUpdatingQuotation, setIsUpdatingQuotation] = useState<boolean>(false);
 
   const [invoiceDiscount, setInvoiceDiscount] = useState<number>(0);
+  const [invoiceDiscountType, setInvoiceDiscountType] = useState<'PERCENT' | 'NOMINAL'>('NOMINAL');
 
   const [invoiceSetting, setInvoiceSetting] = useState(() => invoiceSettingService.getSetting());
   const [invoicePph, setInvoicePph] = useState<number>(() => invoiceSettingService.getSetting().pphPercent);
@@ -285,6 +291,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const [invoiceTermsCustomized, setInvoiceTermsCustomized] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isFinancialRole) {
+      setIsLoadingInvoiceSetting(false);
+      return;
+    }
     let isMounted = true;
     invoiceSettingService
       .fetchFromBackend()
@@ -316,7 +326,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       window.removeEventListener('makromedia:invoice-setting-updated', handleSettingUpdate);
       window.removeEventListener('storage', handleSettingUpdate);
     };
-  }, []);
+  }, [isFinancialRole]);
 
   const [invoiceDueDate, setInvoiceDueDate] = useState<string>('');
   const [invoiceDownPayment, setInvoiceDownPayment] = useState<number>(() =>
@@ -480,32 +490,41 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   useEffect(() => {
     let isMounted = true;
-    projectWorkflowService
-      .getProductionCosts(project.id)
-      .then((items) => {
-        if (isMounted) setCostItems(items);
-      })
-      .catch((error) => {
-        showToast.error(error instanceof Error ? error.message : 'Gagal memuat production cost.');
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingCosts(false);
-      });
-    projectWorkflowService
-      .getPayments(project.id)
-      .then((items) => {
-        if (isMounted) setPaymentHistory(items);
-      })
-      .catch((error) => {
-        showToast.error(error instanceof Error ? error.message : 'Gagal memuat riwayat pembayaran.');
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingPayments(false);
-      });
+    if (isProduksi) {
+      setIsLoadingCosts(false);
+    } else {
+      projectWorkflowService
+        .getProductionCosts(project.id)
+        .then((items) => {
+          if (isMounted) setCostItems(items);
+        })
+        .catch((error) => {
+          showToast.error(error instanceof Error ? error.message : 'Gagal memuat production cost.');
+        })
+        .finally(() => {
+          if (isMounted) setIsLoadingCosts(false);
+        });
+    }
+
+    if (!isFinancialRole) {
+      setIsLoadingPayments(false);
+    } else {
+      projectWorkflowService
+        .getPayments(project.id)
+        .then((items) => {
+          if (isMounted) setPaymentHistory(items);
+        })
+        .catch((error) => {
+          showToast.error(error instanceof Error ? error.message : 'Gagal memuat riwayat pembayaran.');
+        })
+        .finally(() => {
+          if (isMounted) setIsLoadingPayments(false);
+        });
+    }
     return () => {
       isMounted = false;
     };
-  }, [project.id]);
+  }, [project.id, isProduksi, isFinancialRole]);
 
   const handleAddLink = async () => {
     const trimmed = newLinkUrl.trim();
@@ -722,16 +741,18 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     try {
       setIsUpdatingQuotation(true);
       const savedItems = await projectWorkflowService.createQuotation(project.id, quotationItems, {
-        discountPercent: 0,
-        discountAmount: quotationDiscount,
+        discountPercent: quotationDiscountType === 'PERCENT' ? quotationDiscount : 0,
+        discountAmount: quotationDiscountType === 'NOMINAL' ? quotationDiscount : 0,
         taxAmount: quotationPphAmount,
       });
       setQuotationItems(savedItems);
       setQuotationPersisted(true);
       saveTaxState(quotationDiscount, quotationPph, invoiceDiscount, invoicePph);
       showToast.success(quotationPersisted ? 'Quotation berhasil diperbarui.' : 'Quotation berhasil dibuat.');
-    } catch {
-      showToast.error('Gagal menyimpan quotation.');
+    } catch (err: unknown) {
+      const apiMsg = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+      const msg = Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg;
+      showToast.error(msg || 'Gagal menyimpan quotation.');
     } finally {
       setIsUpdatingQuotation(false);
     }
@@ -772,7 +793,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
         dueDate: invoiceDueDate || undefined,
         downPayment: invoiceDownPayment,
         paymentTermLabel: invoicePaymentTermLabel.trim() || undefined,
-        discountAmount: invoiceDiscount,
+        discountAmount: invoiceDiscountAmount,
         taxPercent: invoicePph,
         taxAmount: invoicePphAmount,
         termsOfCondition: invoiceTerms.map((t) => t.trim()).filter(Boolean),
@@ -781,8 +802,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       setInvoicePersisted(true);
       saveTaxState(quotationDiscount, quotationPph, invoiceDiscount, invoicePph, invoiceDueDate);
       showToast.success(invoicePersisted ? 'Invoice berhasil diperbarui.' : 'Invoice berhasil dibuat.');
-    } catch {
-      showToast.error('Gagal menyimpan invoice.');
+    } catch (err: unknown) {
+      const apiMsg = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+      const msg = Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg;
+      showToast.error(msg || 'Gagal menyimpan invoice.');
     } finally {
       setIsUpdatingInvoice(false);
     }
@@ -853,12 +876,18 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const restOfBill = Math.max(0, contractValue - totalPaid);
   const totalProjectCost = costItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
   const quotationTotalCost = quotationItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
-  const quotationDiscountAmount = quotationDiscount;
+  const quotationDiscountAmount =
+    quotationDiscountType === 'PERCENT'
+      ? Math.round((quotationTotalCost * quotationDiscount) / 100)
+      : quotationDiscount;
   const quotationPphAmount = (Math.max(0, quotationTotalCost - quotationDiscountAmount) * quotationPph) / 100;
   const quotationGrandTotal = Math.max(0, quotationTotalCost - quotationDiscountAmount + quotationPphAmount);
 
   const invoiceTotalCost = invoiceItems.reduce((acc, c) => acc + (c.totalCost || 0), 0);
-  const invoiceDiscountAmount = invoiceDiscount;
+  const invoiceDiscountAmount =
+    invoiceDiscountType === 'PERCENT'
+      ? Math.round((invoiceTotalCost * invoiceDiscount) / 100)
+      : invoiceDiscount;
   const invoiceBaseAmount = Math.max(0, invoiceTotalCost - invoiceDiscountAmount);
   const invoicePphAmount = (invoiceBaseAmount * invoicePph) / 100;
   const invoiceContractAmount = Math.max(0, invoiceBaseAmount + invoicePphAmount);
@@ -1538,21 +1567,66 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <span className="font-bold text-slate-800">{formatRupiahWithSpace(quotationTotalCost)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
-                      <span>Discount (Rp)</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-500">- Rp</span>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={quotationDiscount}
-                          disabled={!canManageProductionCost}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setQuotationDiscount(val);
-                            saveTaxState(val, quotationPph, invoiceDiscount, invoicePph);
-                          }}
-                          className="w-32 text-right h-8 text-xs font-semibold"
-                        />
+                      <div>
+                        <span>Discount ({quotationDiscountType === 'PERCENT' ? '%' : 'Rp'})</span>
+                        {quotationDiscountAmount > 0 && (
+                          <span className="text-[11px] text-slate-400 font-normal block">
+                            -{formatRupiahWithSpace(quotationDiscountAmount)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            disabled={!canManageProductionCost}
+                            onClick={() => {
+                              setQuotationDiscountType('PERCENT');
+                              setQuotationDiscount((prev) => (prev > 100 ? 0 : prev));
+                            }}
+                            className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                              quotationDiscountType === 'PERCENT'
+                                ? 'bg-primary text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            %
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canManageProductionCost}
+                            onClick={() => setQuotationDiscountType('NOMINAL')}
+                            className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                              quotationDiscountType === 'NOMINAL'
+                                ? 'bg-primary text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Rp
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {quotationDiscountType === 'NOMINAL' && (
+                            <span className="text-xs font-semibold text-slate-500">- Rp</span>
+                          )}
+                          <Input
+                            type="number"
+                            min="0"
+                            max={quotationDiscountType === 'PERCENT' ? '100' : undefined}
+                            value={quotationDiscount}
+                            disabled={!canManageProductionCost}
+                            onChange={(e) => {
+                              const raw = Math.max(0, Number(e.target.value) || 0);
+                              const val = quotationDiscountType === 'PERCENT' ? Math.min(100, raw) : raw;
+                              setQuotationDiscount(val);
+                              saveTaxState(val, quotationPph, invoiceDiscount, invoicePph);
+                            }}
+                            className={`${quotationDiscountType === 'PERCENT' ? 'w-20' : 'w-32'} text-right h-8 text-xs font-semibold`}
+                          />
+                          {quotationDiscountType === 'PERCENT' && (
+                            <span className="font-bold text-slate-800">%</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
@@ -1724,21 +1798,66 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <span className="font-bold text-slate-800">{formatRupiahWithSpace(invoiceTotalCost)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">
-                      <span>Diskon (Rp)</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-500">- Rp</span>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={invoiceDiscount}
-                          disabled={!canCreateInvoice}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setInvoiceDiscount(val);
-                            saveTaxState(quotationDiscount, quotationPph, val, invoicePph, invoiceDueDate);
-                          }}
-                          className="w-32 text-right h-8 text-xs font-semibold"
-                        />
+                      <div>
+                        <span>Diskon ({invoiceDiscountType === 'PERCENT' ? '%' : 'Rp'})</span>
+                        {invoiceDiscountAmount > 0 && (
+                          <span className="text-[11px] text-slate-400 font-normal block">
+                            -{formatRupiahWithSpace(invoiceDiscountAmount)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            disabled={!canCreateInvoice}
+                            onClick={() => {
+                              setInvoiceDiscountType('PERCENT');
+                              setInvoiceDiscount((prev) => (prev > 100 ? 0 : prev));
+                            }}
+                            className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                              invoiceDiscountType === 'PERCENT'
+                                ? 'bg-primary text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            %
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canCreateInvoice}
+                            onClick={() => setInvoiceDiscountType('NOMINAL')}
+                            className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                              invoiceDiscountType === 'NOMINAL'
+                                ? 'bg-primary text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Rp
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {invoiceDiscountType === 'NOMINAL' && (
+                            <span className="text-xs font-semibold text-slate-500">- Rp</span>
+                          )}
+                          <Input
+                            type="number"
+                            min="0"
+                            max={invoiceDiscountType === 'PERCENT' ? '100' : undefined}
+                            value={invoiceDiscount}
+                            disabled={!canCreateInvoice}
+                            onChange={(e) => {
+                              const raw = Math.max(0, Number(e.target.value) || 0);
+                              const val = invoiceDiscountType === 'PERCENT' ? Math.min(100, raw) : raw;
+                              setInvoiceDiscount(val);
+                              saveTaxState(quotationDiscount, quotationPph, val, invoicePph, invoiceDueDate);
+                            }}
+                            className={`${invoiceDiscountType === 'PERCENT' ? 'w-20' : 'w-32'} text-right h-8 text-xs font-semibold`}
+                          />
+                          {invoiceDiscountType === 'PERCENT' && (
+                            <span className="font-bold text-slate-800">%</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div className="flex justify-between items-center text-slate-600 font-medium">

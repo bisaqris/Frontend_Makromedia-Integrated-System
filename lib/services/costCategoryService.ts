@@ -1,5 +1,6 @@
 import { CostCategory, CreateCostCategoryDTO } from '@/types/cost-category';
 import { apiClient } from '@/lib/apiClient';
+import { unwrapArray } from '@/lib/utils';
 
 interface BackendCostCategory {
   id: string;
