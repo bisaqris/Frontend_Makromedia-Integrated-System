@@ -396,7 +396,7 @@ export const projectWorkflowService = {
     const response = await apiClient.post<ProjectAttachmentItem>(
       `/projects/${projectId}/attachments`,
       formData,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
+      { headers: { 'Content-Type': undefined } }
     );
     return response.data;
   },

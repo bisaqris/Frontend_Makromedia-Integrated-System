@@ -23,7 +23,7 @@ import { userService } from '@/lib/services/userService';
 import { projectWorkflowService, ProjectAttachmentItem } from '@/lib/services/projectWorkflowService';
 import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import DatePickerInput from '@/components/ui/DatePickerInput';
-import { isValidUrl, normalizeUrl } from '@/lib/utils';
+import { isValidUrl, normalizeUrl, formatNominal, parseNominal } from '@/lib/utils';
 import {
   ExternalLink,
   Plus,
@@ -409,8 +409,15 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
       const uploaded = await projectWorkflowService.uploadAttachment(project.id, file);
       setAttachments((prev) => [uploaded, ...prev]);
       showToast.success(`File "${file.name}" berhasil diunggah.`);
-    } catch {
-      showToast.error('Gagal mengunggah lampiran. Pastikan format PDF/Excel/Word/CSV/TXT dan maks 10MB.');
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { message?: string | string[] } } })?.response;
+      if (resp?.status === 404) {
+        showToast.error('Fitur upload lampiran belum tersedia di server backend (404).');
+      } else {
+        const apiMsg = resp?.data?.message;
+        const msg = Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg;
+        showToast.error(msg || 'Gagal mengunggah lampiran dokumen.');
+      }
     } finally {
       setIsUploadingAttachment(false);
     }
@@ -1146,7 +1153,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                   <a
                     href={normalizeUrl(deliverablesLinkState)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-accent hover:underline text-sm font-bold underline flex items-center gap-1.5 break-all"
                   >
                     <span>{deliverablesLinkState}</span>
@@ -1165,7 +1172,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <a
                         href={normalizeUrl(link.url)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="text-accent hover:underline text-sm font-bold flex items-center gap-1 break-all"
                       >
                         <span>{link.label || link.title || link.url}</span>
@@ -1971,17 +1978,17 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                           className="w-full sm:w-44 h-8 text-xs"
                         />
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-slate-500">- Rp</span>
+                          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">- Rp</span>
                           <Input
-                            type="number"
-                            min="0"
-                            value={invoiceDownPayment}
+                            type="text"
+                            inputMode="numeric"
+                            value={invoiceDownPayment === 0 ? '0' : formatNominal(invoiceDownPayment)}
                             disabled={!canCreateInvoice}
                             onChange={(e) => {
-                              const val = Math.max(0, Number(e.target.value) || 0);
+                              const val = Math.max(0, parseNominal(e.target.value));
                               setInvoiceDownPayment(val);
                             }}
-                            className="w-32 text-right h-8 text-xs font-semibold"
+                            className="w-36 text-right h-8 text-xs font-semibold"
                           />
                         </div>
                       </div>

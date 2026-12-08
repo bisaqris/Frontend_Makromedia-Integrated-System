@@ -23,6 +23,7 @@ import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Tabs from '@/components/ui/Tabs';
 import { showToast } from '@/components/ui/Toast';
+import { isValidUrl, normalizeUrl } from '@/lib/utils';
 
 interface RichTextEditorProps {
   value: string;
@@ -267,9 +268,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       return;
     }
 
-    let formattedUrl = linkUrl.trim();
-    if (!/^https?:\/\//i.test(formattedUrl)) {
-      formattedUrl = `https://${formattedUrl}`;
+    if (!isValidUrl(linkUrl)) {
+      showToast.error('Format URL tidak valid. Gunakan protokol http:// atau https://.');
+      return;
+    }
+    const formattedUrl = normalizeUrl(linkUrl);
+    if (!formattedUrl) {
+      showToast.error('URL tidak diizinkan.');
+      return;
     }
 
     const { selection } = editor.state;
@@ -279,9 +285,23 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       editor
         .chain()
         .focus()
-        .insertContent(
-          `<a href="${formattedUrl}" target="_blank" rel="noopener noreferrer">${textToDisplay}</a> `
-        )
+        .insertContent([
+          {
+            type: 'text',
+            text: textToDisplay,
+            marks: [
+              {
+                type: 'link',
+                attrs: {
+                  href: formattedUrl,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                },
+              },
+            ],
+          },
+          { type: 'text', text: ' ' },
+        ])
         .run();
     } else {
       editor.chain().focus().extendMarkRange('link').setLink({ href: formattedUrl }).run();

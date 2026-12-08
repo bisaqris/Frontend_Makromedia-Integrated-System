@@ -106,13 +106,20 @@ export const isValidUrl = (urlString?: string | null): boolean => {
   }
 };
 
-/** Normalisasi URL memastikan diawali https:// jika belum ada protokol */
+/** Normalisasi URL memastikan protokol http/https yang aman dan menolak skema berbahaya */
 export const normalizeUrl = (urlString?: string | null): string => {
   if (!urlString) return '';
   const clean = urlString.trim();
   if (!clean) return '';
-  if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
-  return `https://${clean}`;
+  if (/^(javascript|data|vbscript):/i.test(clean)) return '';
+  const candidate = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return candidate;
+  } catch {
+    return '';
+  }
 };
 
 /** Faktor pengali periode numerik (selaras dengan periodFactor BE; kosong/<=0 dianggap 1). */

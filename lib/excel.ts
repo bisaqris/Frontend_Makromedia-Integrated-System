@@ -1,6 +1,16 @@
 import * as XLSX from 'xlsx';
 
 /**
+ * Neutralize spreadsheet formula injection characters (=, +, -, @, tab, CR).
+ */
+const sanitizeCell = (value: string | number | boolean | null | undefined) => {
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+};
+
+/**
  * Export an array of flat objects to a downloadable .xlsx file.
  */
 export function exportRowsToExcel(
@@ -8,7 +18,10 @@ export function exportRowsToExcel(
   sheetName: string,
   filename: string
 ) {
-  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const safeRows = rows.map((row) =>
+    Object.fromEntries(Object.entries(row).map(([k, v]) => [k, sanitizeCell(v)]))
+  );
+  const worksheet = XLSX.utils.json_to_sheet(safeRows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
   XLSX.writeFile(workbook, filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`);

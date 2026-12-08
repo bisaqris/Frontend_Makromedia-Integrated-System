@@ -10,6 +10,7 @@ const PROTECTED_PREFIXES = [
   '/manpower',
   '/clients',
   '/profile',
+  '/settings',
   '/quotations',
   '/invoices',
   '/production-cost',
