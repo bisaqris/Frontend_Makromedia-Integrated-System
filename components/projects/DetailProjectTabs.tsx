@@ -56,6 +56,13 @@ const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
+const formatFileSize = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 const formatDateID = (dateStr?: string) => {
   if (!dateStr) return '-';
   const cleanStr = String(dateStr).trim();
@@ -1255,7 +1262,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800 truncate">{att.fileName}</p>
                         <p className="text-[11px] text-slate-400">
-                          {Math.max(1, Math.round(att.sizeBytes / 1024))} KB
+                          {formatFileSize(att.size)}
                           {att.uploadedBy?.name ? ` • Oleh ${att.uploadedBy.name}` : ''}
                         </p>
                       </div>
