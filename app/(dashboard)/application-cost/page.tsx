@@ -8,6 +8,7 @@ import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 import { showToast } from '@/components/ui/Toast';
 import ErrorState from '@/components/shared/ErrorState';
+import RoleGuard from '@/components/auth/RoleGuard';
 import { formatDateID } from '@/lib/utils';
 import { exportRowsToExcel } from '@/lib/excel';
 
@@ -31,7 +32,7 @@ const getApplicationDetailUrl = (
   }
 };
 
-export default function ApplicationCostPage() {
+function ApplicationCostPageContent() {
   const { role } = useAuth();
   const canViewFinancialDocs = role === 'DIREKTUR' || role === 'FINANCE' || role === 'SALES';
   const canViewProductionCosts = role !== 'PRODUKSI';
@@ -372,5 +373,16 @@ export default function ApplicationCostPage() {
       </div>
       )}
     </div>
+  );
+}
+export default function ApplicationCostPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES', 'PROJECT_MANAGER']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <ApplicationCostPageContent />
+    </RoleGuard>
   );
 }

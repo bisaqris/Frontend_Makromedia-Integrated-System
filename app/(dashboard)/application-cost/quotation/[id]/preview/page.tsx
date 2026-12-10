@@ -10,12 +10,13 @@ import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
 import { cleanSignerName, invoiceSettingService } from '@/lib/services/invoiceSettingService';
 import { ApplicationCostItem, CompanyProfile } from '@/types/application-cost';
+import RoleGuard from '@/components/auth/RoleGuard';
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
-export default function QuotationPreviewPage() {
+function QuotationPreviewPageContent() {
   const params = useParams();
   const router = useRouter();
 
@@ -605,5 +606,17 @@ export default function QuotationPreviewPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function QuotationPreviewPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <QuotationPreviewPageContent />
+    </RoleGuard>
   );
 }

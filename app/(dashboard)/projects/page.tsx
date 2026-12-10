@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Project, ProjectCategory } from '@/types/project';
-import projectService from '@/lib/services/projectService';
+import projectService, { GetProjectsParams } from '@/lib/services/projectService';
 import { userService } from '@/lib/services/userService';
 import { User } from '@/types/user';
 import Select from '@/components/ui/Select';
@@ -47,6 +47,49 @@ const CATEGORY_OPTIONS = [
 ];
 
 const ALL_PM_OPTION = { value: 'ALL', label: 'All Project Manager' };
+
+type ProjectFilters = Omit<GetProjectsParams, 'page' | 'limit'>;
+
+async function fetchAllProjectsForGrouping(params: ProjectFilters) {
+  const pageSize = 100;
+  const projectManagerFilter =
+    params.projectManagerId && params.projectManagerId !== 'ALL' ? params.projectManagerId : undefined;
+  const requestParams = { ...params, projectManagerId: 'ALL' };
+
+  const firstPage = await projectService.getProjects({
+    ...requestParams,
+    page: 1,
+    limit: pageSize,
+  });
+
+  let list = [...firstPage.data];
+  const totalPages = Math.max(1, Math.ceil(firstPage.total / pageSize));
+
+  if (totalPages > 1) {
+    const remainingPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, index) =>
+        projectService.getProjects({
+          ...requestParams,
+          page: index + 2,
+          limit: pageSize,
+        })
+      )
+    );
+    remainingPages.forEach((pageResult) => {
+      list.push(...pageResult.data);
+    });
+  }
+
+  if (projectManagerFilter) {
+    list = list.filter(
+      (project) =>
+        project.projectManagerId === projectManagerFilter ||
+        project.projectManagerName?.toLowerCase() === projectManagerFilter.toLowerCase()
+    );
+  }
+
+  return { data: list, total: list.length };
+}
 
 export default function ListProjectPage() {
   const router = useRouter();
@@ -99,8 +142,6 @@ export default function ListProjectPage() {
   }, [isFinancialRole]);
 
   const fetchProjects = useCallback(() => {
-    const effectiveLimit = groupByMonth ? 100 : limit;
-    const effectivePage = groupByMonth ? 1 : page;
     let parsedYear: number | undefined;
     let parsedMonth: number | undefined;
     if (selectedMonth !== 'ALL') {
@@ -110,16 +151,25 @@ export default function ListProjectPage() {
         parsedMonth = m;
       }
     }
-    projectService.getProjects({
+
+    const filters: ProjectFilters = {
       search,
       category: selectedCategory as ProjectCategory | 'ALL',
       projectManagerId: selectedPM,
       year: parsedYear,
       month: parsedMonth,
       dateField: parsedYear ? 'startDate' : undefined,
-      page: effectivePage,
-      limit: effectiveLimit,
-    })
+    };
+
+    const request = groupByMonth
+      ? fetchAllProjectsForGrouping(filters)
+      : projectService.getProjects({
+          ...filters,
+          page,
+          limit,
+        });
+
+    request
       .then((res) => {
         startTransition(() => {
           setProjects(res.data);

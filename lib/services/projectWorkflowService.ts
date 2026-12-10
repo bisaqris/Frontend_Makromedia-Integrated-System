@@ -13,7 +13,7 @@ export interface ProjectAttachmentItem {
   projectId: string;
   fileName: string;
   mimeType: string;
-  sizeBytes: number;
+  size: number;
   createdAt: string;
   uploadedBy?: { id: string; name: string; role?: string } | null;
 }
