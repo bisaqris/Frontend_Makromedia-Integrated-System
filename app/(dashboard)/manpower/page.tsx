@@ -1,15 +1,83 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Eye, Edit, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Eye,
+  Edit,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  Download,
+} from 'lucide-react';
 import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
 import { skillService } from '@/lib/services/skillService';
-import { ManpowerRecord } from '@/types/manpower';
+import {
+  EmploymentStatus,
+  Gender,
+  ManpowerRecord,
+  ManpowerType,
+} from '@/types/manpower';
+import { Role } from '@/types/user';
 import ErrorState from '@/components/shared/ErrorState';
 import ConfirmModal from '@/components/shared/ConfirmModal';
+import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
+import { exportRowsToExcel, parseExcelRows } from '@/lib/excel';
+import { getApiErrorMessage } from '@/lib/utils';
+
+const readCell = (row: Record<string, unknown>, aliases: string[]): string => {
+  const entries = Object.entries(row).map(([key, value]) => [key.trim().toLowerCase(), value] as const);
+  for (const alias of aliases) {
+    const match = entries.find(([key]) => key === alias.trim().toLowerCase());
+    if (match) return String(match[1] ?? '').trim();
+  }
+  return '';
+};
+
+const normalizeEmploymentStatus = (value: string): EmploymentStatus => {
+  const normalized = value.trim().toLowerCase();
+  if (normalized.includes('part')) return 'Parttime';
+  if (normalized.includes('intern') || normalized.includes('kontrak')) return 'Internship';
+  if (normalized.includes('free') || normalized.includes('freelance')) return 'Freelance';
+  return 'Fulltime';
+};
+
+const normalizeManpowerType = (value: string): ManpowerType => {
+  const normalized = value.trim().toUpperCase();
+  return normalized === 'VENDOR' || normalized.includes('VENDOR') || normalized.includes('PIHAK KETIGA')
+    ? 'VENDOR'
+    : 'INDIVIDUAL';
+};
+
+const normalizeRole = (value: string): Role => {
+  const normalized = value.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!normalized) return 'PRODUKSI';
+  if (['SALES', 'FINANCE', 'PROJECT_MANAGER', 'PRODUKSI'].includes(normalized)) {
+    return normalized as Role;
+  }
+  throw new Error(`Role "${value}" tidak valid. Gunakan SALES, FINANCE, PROJECT_MANAGER, atau PRODUKSI.`);
+};
+
+const normalizeGender = (value: string): Gender | undefined => {
+  const normalized = value.trim().toUpperCase();
+  if (!normalized) return undefined;
+  if (normalized === 'FEMALE' || normalized === 'PEREMPUAN' || normalized === 'F' || normalized === 'P') return 'Female';
+  if (normalized === 'MALE' || normalized === 'LAKI-LAKI' || normalized === 'M' || normalized === 'L') return 'Male';
+  return undefined;
+};
+
+const splitSkills = (value: string): string[] =>
+  value
+    .split(/[,;]/)
+    .map((skill) => skill.trim())
+    .filter(Boolean);
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ManpowerPage() {
     const [search, setSearch] = useState('');
@@ -21,6 +89,8 @@ export default function ManpowerPage() {
     const [activeSkills, setActiveSkills] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
+    const [isImporting, setIsImporting] = useState(false);
+    const importFileRef = useRef<HTMLInputElement>(null);
 
     // State Pagination
     const [currentPage, setCurrentPage] = useState(1);
@@ -109,12 +179,136 @@ export default function ManpowerPage() {
         return matchesSearch && matchesPosition && matchesSkill && matchesType;
     });
 
+    const handleExportExcel = () => {
+        if (filteredEmployees.length === 0) {
+            showToast.error('Tidak ada data untuk diexport.');
+            return;
+        }
+
+        const rows = filteredEmployees.map((emp, index) => ({
+            No: index + 1,
+            Name: emp.fullName,
+            Type: emp.type === 'VENDOR' ? 'Vendor' : 'Perorangan',
+            'Employment Status': emp.employmentStatus,
+            Position: emp.position || '',
+            Skills: (emp.skills || []).join(', '),
+            Email: emp.email || '',
+            Phone: emp.phoneNumber || '',
+            Province: emp.province || '',
+            City: emp.city || '',
+            Subdistrict: emp.subdistrict || '',
+            Village: emp.village || '',
+            'Detail Address': emp.detailAddress || '',
+            Bank: emp.bankName || '',
+            'Account Number': emp.accountNumber || '',
+            'Account Holder': emp.accountHolder || '',
+            'Join Date': emp.joinDate || '',
+            Role: emp.role || '',
+        }));
+
+        exportRowsToExcel(
+            rows,
+            'Manpower',
+            `manpower-vendor-${new Date().toISOString().slice(0, 10)}.xlsx`
+        );
+        showToast.success('Data Manpower / Vendor berhasil diexport ke Excel.');
+    };
+
     // Logika Pagination
     const totalEntries = filteredEmployees.length;
     const totalPages = Math.ceil(totalEntries / entriesPerPage) || 1;
     const startIndex = (currentPage - 1) * entriesPerPage;
     const endIndex = Math.min(startIndex + entriesPerPage, totalEntries);
-    const currentData = filteredEmployees.slice(startIndex, startIndex + entriesPerPage);
+    const currentData = filteredEmployees.slice(startIndex, endIndex);
+
+    const handleImportFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        setIsImporting(true);
+        let createdCount = 0;
+        let skippedCount = 0;
+        let failedCount = 0;
+        let firstError = '';
+
+        try {
+            const rows = await parseExcelRows(file);
+            if (rows.length === 0) {
+                showToast.error('File Excel kosong atau format tidak terbaca.');
+                return;
+            }
+
+            for (let index = 0; index < rows.length; index += 1) {
+                const row = rows[index];
+                const fullName = readCell(row, ['name', 'nama', 'full name', 'fullname', 'nama karyawan']);
+                if (!fullName) {
+                    skippedCount += 1;
+                    continue;
+                }
+
+                try {
+                    const email = readCell(row, ['email', 'e-mail']);
+                    if (email && !EMAIL_RE.test(email)) {
+                        throw new Error(`Email "${email}" tidak valid.`);
+                    }
+
+                    const payload = {
+                        fullName,
+                        email: email || undefined,
+                        phoneNumber: readCell(row, ['phone number', 'phone', 'telepon', 'no telepon', 'nomor telepon']),
+                        position: readCell(row, ['position', 'jabatan', 'posisi']),
+                        role: normalizeRole(readCell(row, ['role', 'peran'])),
+                        type: normalizeManpowerType(readCell(row, ['type', 'tipe', 'manpower type'])),
+                        employmentStatus: normalizeEmploymentStatus(
+                            readCell(row, ['employment status', 'status kerja', 'status karyawan', 'status'])
+                        ),
+                        gender: normalizeGender(readCell(row, ['gender', 'jenis kelamin', 'kelamin'])),
+                        dateOfBirth: readCell(row, ['date of birth', 'tanggal lahir', 'birth date']),
+                        joinDate: readCell(row, ['join date', 'tanggal join', 'tanggal bergabung']),
+                        province: readCell(row, ['province', 'provinsi']),
+                        city: readCell(row, ['city', 'kota']),
+                        subdistrict: readCell(row, ['subdistrict', 'kecamatan']),
+                        village: readCell(row, ['village', 'kelurahan', 'desa']),
+                        detailAddress: readCell(row, ['detail address', 'address', 'alamat']),
+                        bankName: readCell(row, ['bank', 'bank name', 'nama bank']),
+                        accountNumber: readCell(row, ['account number', 'nomor rekening', 'no rekening', 'norek']),
+                        accountHolder: readCell(row, ['account holder', 'nama pemilik rekening', 'atas nama']),
+                        skills: splitSkills(readCell(row, ['skills', 'skill', 'kompetensi', 'keahlian'])),
+                    };
+
+                    await manpowerService.createManpowerOnly(payload);
+                    createdCount += 1;
+                } catch (err: unknown) {
+                    failedCount += 1;
+                    const rowNumber = index + 2;
+                    firstError ||= `Baris ${rowNumber}: ${getApiErrorMessage(
+                        err,
+                        err instanceof Error ? err.message : 'Data tidak valid.'
+                    )}`;
+                }
+            }
+
+            if (createdCount > 0) {
+                showToast.success(
+                    `${createdCount} Manpower / Vendor berhasil diimport${skippedCount > 0 ? ` (${skippedCount} baris dilewati)` : ''}.`
+                );
+                await loadData();
+            }
+
+            if (createdCount === 0 && failedCount === 0) {
+                showToast.error('Tidak ada baris valid. Kolom Name wajib diisi.');
+            }
+
+            if (failedCount > 0) {
+                showToast.error(`${failedCount} baris gagal diimport. ${firstError}`);
+            }
+        } catch (err: unknown) {
+            showToast.error(getApiErrorMessage(err, 'Gagal membaca file Excel.'));
+        } finally {
+            setIsImporting(false);
+            event.target.value = '';
+        }
+    };
 
     return (
         <div className="p-6 space-y-6">
@@ -179,6 +373,35 @@ export default function ManpowerPage() {
                 </select>
 
                 {/* Button Tambah Manpower */}
+                <input
+                    ref={importFileRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={handleImportFileChange}
+                    className="hidden"
+                />
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    leftIcon={<FileSpreadsheet className="w-4 h-4" />}
+                    className="px-5 shadow-2xs"
+                    onClick={() => importFileRef.current?.click()}
+                    isLoading={isImporting}
+                >
+                    Import Excel
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    leftIcon={<Download className="w-4 h-4" />}
+                    className="px-5 shadow-2xs"
+                    onClick={handleExportExcel}
+                    disabled={filteredEmployees.length === 0}
+                >
+                    Export Excel
+                </Button>
                 <Link
                     href="/manpower/new"
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0066ff] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap shadow-2xs"

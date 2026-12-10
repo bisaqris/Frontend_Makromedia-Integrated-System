@@ -293,8 +293,8 @@ export default function ListProjectPage() {
   return (
     <div className="space-y-6">
       <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-6">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="relative w-full md:w-80">
+        <div className="flex flex-row items-center justify-between gap-4 overflow-x-auto pb-1">
+          <div className="relative w-72 shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -308,8 +308,8 @@ export default function ListProjectPage() {
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto flex-wrap justify-end">
-            <div className="w-full sm:w-44">
+          <div className="flex flex-row flex-nowrap items-center gap-3 w-auto shrink-0 justify-end">
+            <div className="w-44 shrink-0">
               <Select
                 value={selectedCategory}
                 onChange={(e) => {
@@ -322,7 +322,7 @@ export default function ListProjectPage() {
             </div>
 
             {isFinancialRole && (
-              <div className="w-full sm:w-52">
+              <div className="w-52 shrink-0">
                 <Select
                   value={selectedPM}
                   onChange={(e) => {
@@ -335,7 +335,7 @@ export default function ListProjectPage() {
               </div>
             )}
 
-            <div className="w-full sm:w-44">
+            <div className="w-44 shrink-0">
               <Select
                 value={selectedMonth}
                 onChange={(e) => {
@@ -353,7 +353,7 @@ export default function ListProjectPage() {
                 setGroupByMonth((prev) => !prev);
                 setPage(1);
               }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                 groupByMonth
                   ? 'bg-primary text-white border-primary'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'

@@ -248,15 +248,17 @@ export default function ListClientCompanyPage() {
             onChange={handleImportFileChange}
             className="hidden"
           />
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="md"
+            leftIcon={<FileSpreadsheet className="w-4 h-4" />}
+            className="px-5 shadow-2xs"
             onClick={() => importFileRef.current?.click()}
-            disabled={isImporting}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
+            isLoading={isImporting}
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>{isImporting ? 'Mengimport...' : 'Import Excel'}</span>
-          </button>
+            Import Excel
+          </Button>
 
           <Link href="/clients/company/new" className="shrink-0 inline-block">
             <Button
