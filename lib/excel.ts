@@ -28,7 +28,7 @@ export function exportRowsToExcel(
 }
 
 /**
- * Download a blank Excel template for importing Client PIC & Company data.
+ * Download a template for importing Client PIC data.
  */
 export function downloadClientImportTemplate() {
   const sampleRows = [
@@ -41,6 +41,37 @@ export function downloadClientImportTemplate() {
     },
   ];
   exportRowsToExcel(sampleRows, 'Clients', 'template-import-client.xlsx');
+}
+
+/**
+ * Download a template for importing Manpower / Vendor data.
+ */
+export function downloadManpowerImportTemplate() {
+  const sampleRows = [
+    {
+      Name: 'Budi Santoso',
+      Type: 'Perorangan', // Vendor
+      'Employment Status': 'Fulltime', // Fulltime / Parttime / Internship / Freelance
+      Position: 'Kameramen',
+      Skills: 'Kameramen, Drone Pilot',
+      Role: 'PRODUKSI', // SALES / FINANCE / PROJECT_MANAGER / PRODUKSI
+      Email: 'budi@contoh.co.id',
+      Phone: '081234567890',
+      Gender: 'Male',
+      'Date Of Birth': '1995-01-01',
+      'Join Date': '2024-01-01',
+      Province: 'Jawa Timur',
+      City: 'Malang',
+      Subdistrict: 'Klojen',
+      Village: 'Oro-Oro Dowo',
+      'Detail Address': 'Jl. Contoh No. 1',
+      Bank: 'BCA',
+      'Account Number': '1234567890',
+      'Account Holder': 'Budi Santoso',
+    },
+  ];
+
+  exportRowsToExcel(sampleRows, 'Manpower', 'template-import-manpower.xlsx');
 }
 
 /**
