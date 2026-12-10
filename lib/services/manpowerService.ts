@@ -220,6 +220,24 @@ export const manpowerService = {
     return mapManpower(asBackendManpower(response.data));
   },
 
+  /** Create Manpower / Vendor tanpa membuat akun login; dipakai importer Excel. */
+  createManpowerOnly: async (
+    data: Partial<CreateManpowerDTO> & { fullName: string }
+  ): Promise<ManpowerRecord> => {
+    const payload = manpowerToApi(data);
+    await resolvePositionId(payload, data.position);
+
+    const response = await apiClient.post<unknown>('/manpower', payload);
+    const { record } = extractCreateResponse(response.data);
+    const created = mapManpower(record);
+
+    if (Array.isArray(data.skills)) {
+      await syncSkills(created.id, data.skills);
+    }
+
+    return created;
+  },
+
   create: async (data: CreateManpowerDTO): Promise<ManpowerCreateResult> => {
     const payload = manpowerToApi(data);
     await resolvePositionId(payload, data.position);
