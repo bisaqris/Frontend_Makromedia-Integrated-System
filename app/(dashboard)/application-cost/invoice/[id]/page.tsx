@@ -15,12 +15,13 @@ import {
   ApplicationCostStatus,
   CompanyProfile,
 } from '@/types/application-cost';
+import RoleGuard from '@/components/auth/RoleGuard';
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
-export default function InvoiceDetailPage() {
+function InvoiceDetailPageContent() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
@@ -468,5 +469,17 @@ export default function InvoiceDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function InvoiceDetailPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <InvoiceDetailPageContent />
+    </RoleGuard>
   );
 }

@@ -47,6 +47,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState(getTodayDateString());
+  const [extraDueDates, setExtraDueDates] = useState<string[]>([]);
   const [picName, setPicName] = useState('');
   const [assignedToId, setAssignedToId] = useState('');
   const [isManualPic, setIsManualPic] = useState(false);
@@ -65,6 +66,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
     if (isOpen) {
       setTitleError('');
       setDueDateError('');
+      setExtraDueDates([]);
       if (editTask) {
         setTitle(editTask.title || '');
         setDescription(editTask.description || '');
@@ -101,26 +103,36 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
       return;
     }
 
-    if (projectStartDate && dueDate && dueDate < projectStartDate) {
-      setDueDateError(`Due date tidak boleh lebih awal dari tanggal mulai proyek (${projectStartDate}).`);
-      return;
-    }
+    const firstDueDate = dueDate || getTodayDateString();
+    const selectedDueDates = Array.from(
+      new Set([firstDueDate, ...extraDueDates.filter(Boolean)])
+    ).sort();
+    const targetDueDates = isEditing ? [firstDueDate] : selectedDueDates;
 
-    if (projectEndDate && dueDate && dueDate > projectEndDate) {
-      setDueDateError(`Due date tidak boleh melebihi batas waktu (deadline) proyek (${projectEndDate}).`);
-      return;
+    for (const scheduledDueDate of targetDueDates) {
+      if (projectStartDate && scheduledDueDate < projectStartDate) {
+        setDueDateError(`Due date tidak boleh lebih awal dari tanggal mulai proyek (${projectStartDate}).`);
+        return;
+      }
+
+      if (projectEndDate && scheduledDueDate > projectEndDate) {
+        setDueDateError(`Due date tidak boleh melebihi batas waktu (deadline) proyek (${projectEndDate}).`);
+        return;
+      }
     }
 
     setIsSubmitting(true);
     try {
-      await onSave({
-        title: title.trim(),
-        description: description.trim(),
-        dueDate: dueDate || getTodayDateString(),
-        picName: picName.trim(),
-        assignedToId: assignedToId || undefined,
-        status,
-      });
+      for (const scheduledDueDate of targetDueDates) {
+        await onSave({
+          title: title.trim(),
+          description: description.trim(),
+          dueDate: scheduledDueDate,
+          picName: picName.trim(),
+          assignedToId: assignedToId || undefined,
+          status,
+        });
+      }
       onClose();
     } catch {
       // The caller reports the API error; keep the entered values available for retry.
@@ -236,6 +248,53 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
             />
           </div>
         </div>
+
+        {!isEditing && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() =>
+                setExtraDueDates((prev) => [...prev, dueDate || getTodayDateString()])
+              }
+              className="text-xs font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              + Tambah hari lain
+            </button>
+
+            {extraDueDates.map((extraDueDate, index) => (
+              <div key={`${extraDueDate}-${index}`} className="flex items-end gap-2">
+                <div className="flex-1">
+                  <DatePickerInput
+                    value={extraDueDate}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setExtraDueDates((prev) =>
+                        prev.map((date, dateIndex) => (dateIndex === index ? value : date))
+                      );
+                      if (dueDateError) setDueDateError('');
+                    }}
+                    error={dueDateError}
+                    min={toInputDateFormat(projectStartDate)}
+                    max={toInputDateFormat(projectEndDate)}
+                    placeholder="Pilih due date tambahan"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() =>
+                    setExtraDueDates((prev) => prev.filter((_, dateIndex) => dateIndex !== index))
+                  }
+                >
+                  Hapus
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>

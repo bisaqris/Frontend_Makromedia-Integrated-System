@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Download, Printer, Minus, Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
+import RoleGuard from '@/components/auth/RoleGuard';
 import { getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
@@ -15,7 +16,7 @@ const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
-export default function InvoicePreviewPage() {
+function InvoicePreviewPageContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
 
@@ -409,22 +410,20 @@ export default function InvoicePreviewPage() {
             {/* Invoice and contract amounts are separate values in the backend contract. */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-                {item.contractValue !== undefined && (
-                  <div>
-                    <span className="text-xs font-semibold text-slate-400 block mb-0.5">
-                      Contract Amount
-                    </span>
-                    <p className="text-base sm:text-lg font-bold text-[#0066ff]">
-                      {formatRupiahWithSpace(item.contractValue)}
-                    </p>
-                  </div>
-                )}
+                <div>
+                  <span className="text-xs font-semibold text-slate-400 block mb-0.5">
+                    Contract Amount
+                  </span>
+                  <p className="text-base sm:text-lg font-bold text-[#0066ff]">
+                    {formatRupiahWithSpace(calculatedContractAmount)}
+                  </p>
+                </div>
                 <div>
                   <span className="text-xs font-semibold text-slate-400 block mb-0.5">
                     Invoice This Period
                   </span>
                   <p className="text-base sm:text-lg font-bold text-[#0066ff]">
-                    {formatRupiahWithSpace(item.totalCost)}
+                    {formatRupiahWithSpace(invoiceAmount)}
                   </p>
                 </div>
               </div>
@@ -489,10 +488,10 @@ export default function InvoicePreviewPage() {
                   <span>Sub Total</span>
                   <span className="font-bold text-slate-800">{formatRupiahWithSpace(subTotal)}</span>
                 </div>
-                {item.discountPercent !== undefined && (
+                {discountAmount > 0 && (
                   <div className="flex justify-between items-center text-slate-600 font-medium">
                     <span>Diskon</span>
-                    <span className="font-bold text-slate-800">{item.discountPercent}%</span>
+                    <span className="font-bold text-slate-800">- {formatRupiahWithSpace(discountAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center text-slate-600 font-medium">
@@ -657,5 +656,17 @@ export default function InvoicePreviewPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function InvoicePreviewPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <InvoicePreviewPageContent />
+    </RoleGuard>
   );
 }

@@ -1,14 +1,35 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Eye, Pencil, Trash2, ChevronDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Eye,
+  Pencil,
+  Trash2,
+  ChevronDown,
+  ArrowLeft,
+  ArrowRight,
+  FileSpreadsheet,
+} from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
 import { companyClientService } from '@/lib/services/clientService';
-import { ClientCompany } from '@/types/client';
+import { ClientCompany, CreateClientCompanyDTO } from '@/types/client';
 import ErrorState from '@/components/shared/ErrorState';
+import { parseExcelRows } from '@/lib/excel';
+import { getApiErrorMessage } from '@/lib/utils';
+
+const readCell = (row: Record<string, unknown>, aliases: string[]): string => {
+  const normalizedEntries = Object.entries(row).map(([key, value]) => [key.trim().toLowerCase(), value] as const);
+  for (const alias of aliases) {
+    const match = normalizedEntries.find(([key]) => key === alias.trim().toLowerCase());
+    if (match) return String(match[1] ?? '').trim();
+  }
+  return '';
+};
 
 export default function ListClientCompanyPage() {
   const [data, setData] = useState<ClientCompany[]>([]);
@@ -22,6 +43,8 @@ export default function ListClientCompanyPage() {
   // Modal states
   const [companyToDelete, setCompanyToDelete] = useState<ClientCompany | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(() => {
     companyClientService.getCompanies()
@@ -92,6 +115,95 @@ export default function ListClientCompanyPage() {
     setCurrentPage(1);
   };
 
+  const handleImportFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsImporting(true);
+    let createdCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    let firstError = '';
+
+    try {
+      const rows = await parseExcelRows(file);
+      if (rows.length === 0) {
+        showToast.error('File Excel kosong atau format tidak terbaca.');
+        return;
+      }
+
+      for (let index = 0; index < rows.length; index += 1) {
+        const row = rows[index];
+        const name = readCell(row, [
+          'name',
+          'nama',
+          'company',
+          'company name',
+          'companyname',
+          'nama perusahaan',
+          'nama client',
+          'client name',
+          'perusahaan',
+        ]);
+        if (!name) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const email = readCell(row, ['email', 'e-mail']);
+        const phone = readCell(row, ['phone', 'telepon', 'no telepon', 'nomor telepon', 'no. telepon']);
+        const address = readCell(row, ['address', 'alamat']);
+        const npwp = readCell(row, ['npwp', 'nomor npwp']);
+        const city = readCell(row, ['city', 'kota']);
+        const province = readCell(row, ['province', 'provinsi']);
+        const country = readCell(row, ['country', 'negara']);
+        const postalCode = readCell(row, ['postal code', 'postalcode', 'kode pos', 'kodepos', 'zip']);
+        const subdistrict = readCell(row, ['subdistrict', 'kecamatan']);
+        const village = readCell(row, ['village', 'kelurahan', 'desa']);
+
+        const payload: CreateClientCompanyDTO = { name };
+        if (email) payload.email = email;
+        if (phone) payload.phone = phone;
+        if (address) payload.address = address;
+        if (npwp) payload.npwp = npwp;
+        if (city) payload.city = city;
+        if (province) payload.province = province;
+        if (country) payload.country = country;
+        if (postalCode) payload.postalCode = postalCode;
+        if (subdistrict) payload.subdistrict = subdistrict;
+        if (village) payload.village = village;
+
+        try {
+          await companyClientService.create(payload);
+          createdCount += 1;
+        } catch (err: unknown) {
+          failedCount += 1;
+          firstError ||= getApiErrorMessage(err, `Gagal mengimport baris ${index + 2}.`);
+        }
+      }
+
+      if (createdCount > 0) {
+        showToast.success(
+          `${createdCount} Company Client berhasil diimport${skippedCount > 0 ? ` (${skippedCount} baris dilewati)` : ''}.`
+        );
+        await loadData();
+      }
+
+      if (createdCount === 0 && failedCount === 0) {
+        showToast.error('Tidak ada baris valid. Kolom Name wajib diisi.');
+      }
+
+      if (failedCount > 0) {
+        showToast.error(`${failedCount} baris gagal diimport. ${firstError}`);
+      }
+    } catch (err: unknown) {
+      showToast.error(getApiErrorMessage(err, 'Gagal membaca file Excel.'));
+    } finally {
+      setIsImporting(false);
+      event.target.value = '';
+    }
+  };
+
   return (
     <div className="space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -128,6 +240,23 @@ export default function ListClientCompanyPage() {
             </select>
             <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
+
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImportFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => importFileRef.current?.click()}
+            disabled={isImporting}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>{isImporting ? 'Mengimport...' : 'Import Excel'}</span>
+          </button>
 
           <Link href="/clients/company/new" className="shrink-0 inline-block">
             <Button
