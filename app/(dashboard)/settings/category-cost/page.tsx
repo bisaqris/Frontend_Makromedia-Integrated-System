@@ -9,6 +9,7 @@ import { CostCategory, CreateCostCategoryDTO } from '@/types/cost-category';
 import RoleGuard from '@/components/auth/RoleGuard';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import { toast } from 'react-hot-toast';
+import { getApiErrorMessage } from '@/lib/utils';
 import {
   Search,
   Pencil,
@@ -26,6 +27,8 @@ const categorySchema = z.object({
 });
 
 type CategoryFormValues = z.infer<typeof categorySchema>;
+
+const QUICK_COST_CATEGORIES = ['Manpower', 'Konsumsi', 'Transport'];
 
 function CategoryCostContent() {
   const [categories, setCategories] = useState<CostCategory[]>([]);
@@ -137,8 +140,33 @@ function CategoryCostContent() {
       handleReset();
       await fetchCategories();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan kategori';
-      toast.error(msg);
+      toast.error(getApiErrorMessage(err, 'Gagal menyimpan kategori. Periksa permission atau koneksi backend.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickAddCategory = async (name: string) => {
+    const alreadyExists = categories.some(
+      (category) => category.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (alreadyExists) {
+      toast(`Kategori "${name}" sudah tersedia.`);
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await costCategoryService.create({ name, status: 'ACTIVE' });
+      toast.success(`Kategori "${name}" berhasil ditambahkan.`);
+      await fetchCategories();
+    } catch (err: unknown) {
+      toast.error(
+        getApiErrorMessage(
+          err,
+          `Gagal menambahkan kategori "${name}". Periksa permission atau koneksi backend.`
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -391,6 +419,28 @@ function CategoryCostContent() {
           </div>
 
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-5">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-zinc-700">Kategori cepat</p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_COST_CATEGORIES.map((name) => {
+                  const alreadyExists = categories.some(
+                    (category) => category.name.trim().toLowerCase() === name.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => handleQuickAddCategory(name)}
+                      disabled={submitting || alreadyExists}
+                      className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {alreadyExists ? `${name} sudah ada` : `+ ${name}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-5">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1.5">

@@ -8,16 +8,19 @@ import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/lib/utils';
+import RoleGuard from '@/components/auth/RoleGuard';
 
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
-export default function ProductionCostDetailPage() {
+function ProductionCostDetailPageContent() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
   const canApproveCost = role === 'DIREKTUR';
+  const canViewContractValue =
+    role === 'DIREKTUR' || role === 'FINANCE' || role === 'SALES';
 
   const id = params?.id as string;
 
@@ -168,32 +171,37 @@ export default function ProductionCostDetailPage() {
         </div>
 
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-6 space-y-3.5 shadow-2xs">
-          {/* Baris 1: 2 Cards Side-by-Side */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="bg-blue-50/60 border border-blue-200/80 rounded-xl p-4 space-y-1">
-              <span className="text-xs text-slate-500 font-medium block">Contract Value</span>
-              <p className="text-base sm:text-lg font-extrabold text-slate-900">
-                {formatRupiahWithSpace(contractVal)}
-              </p>
-            </div>
+          {/* PM dapat melihat production cost, tetapi bukan contract value/profit. */}
+          <div className={`grid grid-cols-1 gap-3.5 ${canViewContractValue ? 'sm:grid-cols-2' : ''}`}>
+            {canViewContractValue && (
+              <div className="bg-blue-50/60 border border-blue-200/80 rounded-xl p-4 space-y-1">
+                <span className="text-xs text-slate-500 font-medium block">Contract Value</span>
+                <p className="text-base sm:text-lg font-extrabold text-slate-900">
+                  {formatRupiahWithSpace(contractVal)}
+                </p>
+              </div>
+            )}
 
             <div className="bg-red-50/60 border border-red-200/80 rounded-xl p-4 space-y-1">
               <span className="text-xs text-slate-500 font-medium block">Estimate Production Cost</span>
               <p className="text-base sm:text-lg font-extrabold text-slate-900">
                 {formatRupiahWithSpace(estimateCostVal)}
               </p>
-              <p className="text-[11px] text-slate-500 font-medium">Presentase: {costPercentVal}%</p>
+              {canViewContractValue && (
+                <p className="text-[11px] text-slate-500 font-medium">Presentase: {costPercentVal}%</p>
+              )}
             </div>
           </div>
 
-          {/* Baris 2: 1 Card Full Width */}
-          <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-4 space-y-1">
-            <span className="text-xs text-slate-500 font-medium block">Estimasi Keuntungan Projek</span>
-            <p className="text-base sm:text-lg font-extrabold text-slate-900">
-              {formatRupiahWithSpace(estimateProfitVal)}
-            </p>
-            <p className="text-[11px] text-slate-500 font-medium">Margin: {profitMarginVal}%</p>
-          </div>
+          {canViewContractValue && (
+            <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-4 space-y-1">
+              <span className="text-xs text-slate-500 font-medium block">Estimasi Keuntungan Projek</span>
+              <p className="text-base sm:text-lg font-extrabold text-slate-900">
+                {formatRupiahWithSpace(estimateProfitVal)}
+              </p>
+              <p className="text-[11px] text-slate-500 font-medium">Margin: {profitMarginVal}%</p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -253,30 +261,43 @@ export default function ProductionCostDetailPage() {
         </div>
 
         <div className="pt-6 border-t border-slate-100 space-y-3">
-          <div className="flex justify-end gap-12 text-xs font-semibold text-slate-700 pb-2 border-b border-slate-200">
-            <span className="w-24 text-right">Presentase</span>
-            <span className="w-36 text-right">Total</span>
-          </div>
+          {canViewContractValue && (
+            <div className="flex justify-end gap-12 text-xs font-semibold text-slate-700 pb-2 border-b border-slate-200">
+              <span className="w-24 text-right">Presentase</span>
+              <span className="w-36 text-right">Total</span>
+            </div>
+          )}
 
-          <div className="flex justify-between items-center py-2 border-b border-slate-100">
-            <span className="text-sm font-bold text-accent">Total Biaya Project:</span>
-            <div className="flex gap-12">
-              <span className="w-24 text-right text-sm font-bold text-accent">{costPercentVal}%</span>
+          {canViewContractValue ? (
+            <div className="flex justify-between items-center py-2 border-b border-slate-100">
+              <span className="text-sm font-bold text-accent">Total Biaya Project:</span>
+              <div className="flex gap-12">
+                <span className="w-24 text-right text-sm font-bold text-accent">{costPercentVal}%</span>
+                <span className="w-36 text-right text-sm font-bold text-accent">
+                  {formatRupiahWithSpace(estimateCostVal)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-between items-center py-2 border-b border-slate-100">
+              <span className="text-sm font-bold text-accent">Total Biaya Project:</span>
               <span className="w-36 text-right text-sm font-bold text-accent">
                 {formatRupiahWithSpace(estimateCostVal)}
               </span>
             </div>
-          </div>
+          )}
 
-          <div className="flex justify-between items-center py-2">
-            <span className="text-sm font-bold text-accent">Total Profit:</span>
-            <div className="flex gap-12">
-              <span className="w-24 text-right text-sm font-bold text-accent">{profitMarginVal}%</span>
-              <span className="w-36 text-right text-sm font-bold text-accent">
-                {formatRupiahWithSpace(estimateProfitVal)}
-              </span>
+          {canViewContractValue && (
+            <div className="flex justify-between items-center py-2">
+              <span className="text-sm font-bold text-accent">Total Profit:</span>
+              <div className="flex gap-12">
+                <span className="w-24 text-right text-sm font-bold text-accent">{profitMarginVal}%</span>
+                <span className="w-36 text-right text-sm font-bold text-accent">
+                  {formatRupiahWithSpace(estimateProfitVal)}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -350,5 +371,17 @@ export default function ProductionCostDetailPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function ProductionCostDetailPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES', 'PROJECT_MANAGER']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <ProductionCostDetailPageContent />
+    </RoleGuard>
   );
 }

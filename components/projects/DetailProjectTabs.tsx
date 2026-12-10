@@ -52,6 +52,8 @@ const formatRupiahNoSpace = (val: number) => {
   return `Rp${(val || 0).toLocaleString('id-ID')}`;
 };
 
+type InvoiceDpWorkflow = 'SINGLE' | 'FIRST_DP' | 'SECOND_REMAINING';
+
 const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
@@ -218,22 +220,19 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   };
 
   const [assigneeOptions, setAssigneeOptions] = useState<Array<{ id: string; name: string; role?: string }>>([]);
-  const [isLoadingAssignees, setIsLoadingAssignees] = useState(true);
+  const [isLoadingAssignees, setIsLoadingAssignees] = useState(!isProduksi);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
   const [isLoadingTasks, setIsLoadingTasks] = useState(true);
-  const [isLoadingCosts, setIsLoadingCosts] = useState(true);
-  const [isLoadingPayments, setIsLoadingPayments] = useState(true);
-  const [isLoadingInvoiceSetting, setIsLoadingInvoiceSetting] = useState(true);
+  const [isLoadingCosts, setIsLoadingCosts] = useState(!isProduksi);
+  const [isLoadingPayments, setIsLoadingPayments] = useState(isFinancialRole);
+  const [isLoadingInvoiceSetting, setIsLoadingInvoiceSetting] = useState(isFinancialRole);
   const [isDeletingLinkId, setIsDeletingLinkId] = useState<string | null>(null);
   const [isTogglingTaskId, setIsTogglingTaskId] = useState<string | null>(null);
   const [isDeletingTask, setIsDeletingTask] = useState(false);
   const [isDeletingCostItem, setIsDeletingCostItem] = useState(false);
 
   useEffect(() => {
-    if (isProduksi) {
-      setIsLoadingAssignees(false);
-      return;
-    }
+    if (isProduksi) return;
     let isMounted = true;
     userService.getProductionTeam().then((users) => {
       if (isMounted && Array.isArray(users)) {
@@ -298,10 +297,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const [invoiceTermsCustomized, setInvoiceTermsCustomized] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!isFinancialRole) {
-      setIsLoadingInvoiceSetting(false);
-      return;
-    }
+    if (!isFinancialRole) return;
     let isMounted = true;
     invoiceSettingService
       .fetchFromBackend()
@@ -340,6 +336,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
     (project.paymentHistory || []).reduce((acc, p) => acc + (p.amount || 0), 0)
   );
   const [invoicePaymentTermLabel, setInvoicePaymentTermLabel] = useState<string>('');
+  const [invoiceDpWorkflow, setInvoiceDpWorkflow] = useState<InvoiceDpWorkflow>('SINGLE');
 
   const [isUpdatingInvoice, setIsUpdatingInvoice] = useState<boolean>(false);
 
@@ -386,7 +383,6 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoadingAttachments(true);
     projectWorkflowService
       .getAttachments(project.id)
       .then((list) => {
@@ -504,9 +500,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
 
   useEffect(() => {
     let isMounted = true;
-    if (isProduksi) {
-      setIsLoadingCosts(false);
-    } else {
+    if (!isProduksi) {
       projectWorkflowService
         .getProductionCosts(project.id)
         .then((items) => {
@@ -520,9 +514,7 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
         });
     }
 
-    if (!isFinancialRole) {
-      setIsLoadingPayments(false);
-    } else {
+    if (isFinancialRole) {
       projectWorkflowService
         .getPayments(project.id)
         .then((items) => {
@@ -789,6 +781,26 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   };
 
   // Invoice Handlers (Independent logic & data)
+  const handlePrepareFirstDpInvoice = () => {
+    setInvoiceDpWorkflow('FIRST_DP');
+    setInvoicePaymentTermLabel('Invoice pertama / DP');
+    setInvoiceDownPayment(0);
+  };
+
+  const handlePrepareSecondRemainingInvoice = () => {
+    setInvoiceDpWorkflow('SECOND_REMAINING');
+    setInvoicePaymentTermLabel('Invoice kedua / sisa pembayaran');
+    if (!invoiceDownPayment && totalPaid > 0) {
+      setInvoiceDownPayment(totalPaid);
+    }
+  };
+
+  const handleResetInvoiceDpWorkflow = () => {
+    setInvoiceDpWorkflow('SINGLE');
+    setInvoicePaymentTermLabel('');
+    setInvoiceDownPayment(0);
+  };
+
   const handleAddInvoiceItem = (newItem: Omit<ProjectCostItem, 'id' | 'projectId'>) => {
     const item: ProjectCostItem = {
       ...newItem,
@@ -906,12 +918,9 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
   const invoicePphAmount = (invoiceBaseAmount * invoicePph) / 100;
   const invoiceContractAmount = Math.max(0, invoiceBaseAmount + invoicePphAmount);
   const invoiceAmountForPeriod = Math.max(0, invoiceContractAmount - invoiceDownPayment);
-  const totalProfit = Math.max(0, contractValue - totalProjectCost);
 
   const totalPaidPercentVal = contractValue ? (totalPaid / contractValue) * 100 : 0;
   const totalPaidPercentFormatted = totalPaidPercentVal.toFixed(2).replace('.', ',');
-  const profitPercent = contractValue ? Math.round((totalProfit / contractValue) * 100) : 0;
-  const costPercent = contractValue ? Math.round((totalProjectCost / contractValue) * 100) : 0;
 
   const completedTasksCount = tasks.filter((t) => t.status === 'DONE').length;
   const totalTasksCount = tasks.length;
@@ -1444,23 +1453,10 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                     />
 
                     <div className="pt-4">
-                      <div className="flex justify-end gap-12 text-xs font-semibold text-slate-700 pb-2 border-b border-slate-200">
-                        <span className="w-20 text-right">Presentase</span>
-                        <span className="w-32 text-right">Total</span>
+                      <div className="flex justify-between items-center py-2.5 border-b border-slate-100">
+                        <span className="text-sm font-bold text-accent">Total Biaya Project:</span>
+                        <span className="w-32 text-right text-sm font-bold text-accent">{formatRupiah(totalProjectCost)}</span>
                       </div>
-                      {[
-                        { label: 'Contract Value:', percent: 100, value: contractValue },
-                        { label: 'Total Biaya Project:', percent: costPercent, value: totalProjectCost },
-                        { label: 'Total Profit:', percent: profitPercent, value: totalProfit },
-                      ].map((row) => (
-                        <div key={row.label} className="flex justify-between items-center py-2.5 border-b border-slate-100">
-                          <span className="text-sm font-bold text-accent">{row.label}</span>
-                          <div className="flex gap-12">
-                            <span className="w-20 text-right text-sm font-bold text-accent">{row.percent}%</span>
-                            <span className="w-32 text-right text-sm font-bold text-accent">{formatRupiah(row.value)}</span>
-                          </div>
-                        </div>
-                      ))}
                     </div>
                   </>
                 )}
@@ -1966,6 +1962,55 @@ export const DetailProjectTabs: React.FC<DetailProjectTabsProps> = ({ project, r
                     <div className="flex justify-between items-center pt-3 border-t border-slate-100">
                       <span className="font-extrabold text-slate-900">Contract Amount</span>
                       <span className="font-extrabold text-slate-900">{formatRupiahWithSpace(invoiceContractAmount)}</span>
+                    </div>
+
+                    <div className="space-y-2 pt-3 border-t border-slate-100">
+                      <span className="text-xs font-semibold text-slate-600">Workflow DP / Pembayaran Bertahap</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          disabled={!canCreateInvoice}
+                          onClick={handlePrepareFirstDpInvoice}
+                          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            invoiceDpWorkflow === 'FIRST_DP'
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          Invoice pertama / DP
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canCreateInvoice}
+                          onClick={handlePrepareSecondRemainingInvoice}
+                          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            invoiceDpWorkflow === 'SECOND_REMAINING'
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          Invoice kedua / sisa
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canCreateInvoice}
+                          onClick={handleResetInvoiceDpWorkflow}
+                          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            invoiceDpWorkflow === 'SINGLE'
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          Invoice biasa
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {invoiceDpWorkflow === 'FIRST_DP'
+                          ? 'Siapkan rincian invoice pertama untuk DP. Sisa pembayaran dicatat pada invoice kedua.'
+                          : invoiceDpWorkflow === 'SECOND_REMAINING'
+                            ? 'Isi Previous Payment / DP sebesar pembayaran sebelumnya; Invoice Amount = Contract Amount - Previous Payment.'
+                            : 'Pilih workflow ini jika invoice tidak dipisah menjadi DP dan pembayaran sisa.'}
+                      </p>
                     </div>
 
                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-slate-600 font-medium">

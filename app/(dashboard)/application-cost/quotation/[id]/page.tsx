@@ -9,6 +9,7 @@ import { formatDateID, getApiErrorMessage } from '@/lib/utils';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { companyService } from '@/lib/services/companyService';
 import { invoiceSettingService } from '@/lib/services/invoiceSettingService';
+import RoleGuard from '@/components/auth/RoleGuard';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApplicationCostItem,
@@ -20,7 +21,7 @@ const formatRupiahWithSpace = (val: number) => {
   return `Rp ${(val || 0).toLocaleString('id-ID')}`;
 };
 
-export default function QuotationApprovalDetailPage() {
+function QuotationApprovalDetailPageContent() {
   const params = useParams();
   const router = useRouter();
   const { role } = useAuth();
@@ -481,5 +482,17 @@ export default function QuotationApprovalDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function QuotationApprovalDetailPage() {
+  return (
+    <RoleGuard
+      allowed={['DIREKTUR', 'FINANCE', 'SALES']}
+      fallbackMode="redirect"
+      redirectTo="/dashboard"
+    >
+      <QuotationApprovalDetailPageContent />
+    </RoleGuard>
   );
 }
