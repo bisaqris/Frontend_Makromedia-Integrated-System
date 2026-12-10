@@ -12,6 +12,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   Download,
+  Upload,
 } from 'lucide-react';
 import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
@@ -26,8 +27,13 @@ import { Role } from '@/types/user';
 import ErrorState from '@/components/shared/ErrorState';
 import ConfirmModal from '@/components/shared/ConfirmModal';
 import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
-import { exportRowsToExcel, parseExcelRows } from '@/lib/excel';
+import {
+  downloadManpowerImportTemplate,
+  exportRowsToExcel,
+  parseExcelRows,
+} from '@/lib/excel';
 import { getApiErrorMessage } from '@/lib/utils';
 
 const readCell = (row: Record<string, unknown>, aliases: string[]): string => {
@@ -90,6 +96,9 @@ export default function ManpowerPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
+    const [importFileName, setImportFileName] = useState('');
     const importFileRef = useRef<HTMLInputElement>(null);
 
     // State Pagination
@@ -225,6 +234,22 @@ export default function ManpowerPage() {
         const file = event.target.files?.[0];
         if (!file) return;
 
+        try {
+            const rows = await parseExcelRows(file);
+            setParsedRows(rows);
+            setImportFileName(file.name);
+            if (rows.length === 0) {
+                showToast.error('File Excel kosong atau format tidak terbaca.');
+            }
+        } catch {
+            showToast.error('Gagal membaca file Excel.');
+        } finally {
+            event.target.value = '';
+        }
+    };
+
+    const handleExecuteImport = async () => {
+        if (parsedRows.length === 0) return;
         setIsImporting(true);
         let createdCount = 0;
         let skippedCount = 0;
@@ -232,14 +257,8 @@ export default function ManpowerPage() {
         let firstError = '';
 
         try {
-            const rows = await parseExcelRows(file);
-            if (rows.length === 0) {
-                showToast.error('File Excel kosong atau format tidak terbaca.');
-                return;
-            }
-
-            for (let index = 0; index < rows.length; index += 1) {
-                const row = rows[index];
+            for (let index = 0; index < parsedRows.length; index += 1) {
+                const row = parsedRows[index];
                 const fullName = readCell(row, ['name', 'nama', 'full name', 'fullname', 'nama karyawan']);
                 if (!fullName) {
                     skippedCount += 1;
@@ -302,11 +321,12 @@ export default function ManpowerPage() {
             if (failedCount > 0) {
                 showToast.error(`${failedCount} baris gagal diimport. ${firstError}`);
             }
-        } catch (err: unknown) {
-            showToast.error(getApiErrorMessage(err, 'Gagal membaca file Excel.'));
+
+            setIsImportModalOpen(false);
+            setParsedRows([]);
+            setImportFileName('');
         } finally {
             setIsImporting(false);
-            event.target.value = '';
         }
     };
 
@@ -373,20 +393,13 @@ export default function ManpowerPage() {
                 </select>
 
                 {/* Button Tambah Manpower */}
-                <input
-                    ref={importFileRef}
-                    type="file"
-                    accept=".xlsx,.xls,.csv"
-                    onChange={handleImportFileChange}
-                    className="hidden"
-                />
                 <Button
                     type="button"
                     variant="outline"
                     size="md"
                     leftIcon={<FileSpreadsheet className="w-4 h-4" />}
                     className="px-5 shadow-2xs"
-                    onClick={() => importFileRef.current?.click()}
+                    onClick={() => setIsImportModalOpen(true)}
                     isLoading={isImporting}
                 >
                     Import Excel
@@ -551,6 +564,96 @@ export default function ManpowerPage() {
                     </div>
                 </div>
             )}
+
+            {/* IMPORT EXCEL MODAL */}
+            <Modal
+                isOpen={isImportModalOpen}
+                onClose={() => {
+                    if (isImporting) return;
+                    setIsImportModalOpen(false);
+                    setParsedRows([]);
+                    setImportFileName('');
+                }}
+                title="Import Data Manpower / Vendor (Excel)"
+                maxWidth="md"
+            >
+                <div className="space-y-4">
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                        Unggah file Excel (
+                        <code className="px-1 py-0.5 bg-slate-100 rounded">.xlsx</code> /{' '}
+                        <code className="px-1 py-0.5 bg-slate-100 rounded">.xls</code> /{' '}
+                        <code className="px-1 py-0.5 bg-slate-100 rounded">.csv</code>
+                        ) dengan kolom <strong>Name</strong>, <strong>Position</strong>,{' '}
+                        <strong>Employment Status</strong>, <strong>Type</strong>,{' '}
+                        <strong>Skills</strong>, <strong>Email</strong>, <strong>Phone</strong>, dan data lainnya.
+                        Kolom <strong>Name</strong> wajib diisi. <strong>Type</strong> bisa Perorangan atau Vendor.
+                    </p>
+
+                    <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-xs font-medium text-slate-700">Belum punya format Excel?</span>
+                        <button
+                            type="button"
+                            onClick={downloadManpowerImportTemplate}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
+                        >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download Template</span>
+                        </button>
+                    </div>
+
+                    <input
+                        ref={importFileRef}
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleImportFileChange}
+                        className="hidden"
+                    />
+
+                    <button
+                        type="button"
+                        onClick={() => importFileRef.current?.click()}
+                        className="w-full flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 hover:border-primary rounded-xl bg-white hover:bg-slate-50/50 transition-colors cursor-pointer"
+                    >
+                        <Upload className="w-7 h-7 text-primary mb-2" />
+                        <span className="text-xs sm:text-sm font-semibold text-slate-700">
+                            {importFileName || 'Pilih File Excel dari Komputer'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 mt-1">
+                            {parsedRows.length > 0
+                                ? `${parsedRows.length} baris siap diimport`
+                                : 'Mendukung format .xlsx, .xls, .csv'}
+                        </span>
+                    </button>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isImporting}
+                            onClick={() => {
+                                setIsImportModalOpen(false);
+                                setParsedRows([]);
+                                setImportFileName('');
+                            }}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            isLoading={isImporting}
+                            disabled={parsedRows.length === 0 || isImporting}
+                            onClick={handleExecuteImport}
+                        >
+                            {isImporting
+                                ? 'Mengimport...'
+                                : `Import ${parsedRows.length > 0 ? `(${parsedRows.length})` : ''}`}
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
 
             {/* CONFIRM DELETE MODAL */}
             <ConfirmModal
