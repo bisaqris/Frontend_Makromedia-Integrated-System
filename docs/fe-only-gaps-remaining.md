@@ -1,6 +1,6 @@
 # FE-only Gaps Remaining
 
-Source branch: `feature/fe-only-gaps`
+Source branch: `feature/manpower-excel-and-toolbar`
 
 Scope: frontend-only. No backend changes are included.
 
@@ -9,11 +9,11 @@ Scope: frontend-only. No backend changes are included.
 1. PM production-cost visibility: hide contract value and profit; retain project cost.
 2. FE RBAC guards for Application Cost, invoice/quotation, production-cost, and print-preview routes.
 3. Invoice print-preview corrections for contract amount, invoice amount, discount, previous payment, and PPH presentation.
-4. Quick Cost Category creation: `Manpower`, `Konsumsi`, `Transport`; permission/API error feedback.
-5. Full-page monthly project grouping; no `100` project cap in `Group per Bulan`.
+4. Quick Cost Category creation/editing: `Manpower`, `Konsumsi`, `Transport`; permission/API error feedback; quick chips `sudah ada` open `Edit`.
+5. Full-page monthly project grouping; no `100` project cap in `Group per Bulan`; horizontal project toolbar with `flex-nowrap` + `overflow-x-auto`.
 6. Explicit invoice DP workflow: `Invoice pertama / DP`, `Invoice kedua / sisa`, `Invoice biasa`.
 7. `AddTaskModal` multi-day scheduling; create one task per selected date.
-8. Client Company Excel import; existing Client PIC Excel import retained.
+8. Client Company + Client PIC Excel import; Manpower / Vendor Excel import + export; Client Company Excel import uses `companyClientService.create` per row.
 
 ## Partial / not fully complete
 
@@ -71,12 +71,12 @@ Confirm backend contract for previous invoices / paid amounts / invoice termin, 
 
 - Client Company Excel import (`clients/company`): `.xlsx`, `.xls`, `.csv`.
 - Client PIC Excel import (`clients/pic`): `.xlsx`, `.xls`, `.csv`.
+- Manpower / Vendor Excel import + export (`manpower`): `.xlsx`, `.xls`, `.csv`.
 - Application Cost Excel export.
 - Project attachments can upload `.xls`, `.xlsx`, `.csv`, `.txt`, but not import them.
 
 **Not added**
 
-- Manpower Excel import.
 - Production Cost Excel import.
 - Project Excel import.
 - Cost Category Excel import.

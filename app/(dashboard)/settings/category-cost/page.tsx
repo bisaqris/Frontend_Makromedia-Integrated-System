@@ -184,8 +184,12 @@ function CategoryCostContent() {
       }
       await fetchCategories();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal menghapus kategori biaya';
-      toast.error(msg);
+      toast.error(
+        getApiErrorMessage(
+          err,
+          'Gagal menghapus kategori. Periksa permission atau koneksi backend.'
+        )
+      );
     } finally {
       setIsDeleting(false);
       setIsDeleteOpen(false);
@@ -423,18 +427,20 @@ function CategoryCostContent() {
               <p className="text-xs font-semibold text-zinc-700">Kategori cepat</p>
               <div className="flex flex-wrap gap-2">
                 {QUICK_COST_CATEGORIES.map((name) => {
-                  const alreadyExists = categories.some(
+                  const existingCategory = categories.find(
                     (category) => category.name.trim().toLowerCase() === name.toLowerCase()
                   );
                   return (
                     <button
                       key={name}
                       type="button"
-                      onClick={() => handleQuickAddCategory(name)}
-                      disabled={submitting || alreadyExists}
+                      onClick={() =>
+                        existingCategory ? handleEditClick(existingCategory) : handleQuickAddCategory(name)
+                      }
+                      disabled={submitting}
                       className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {alreadyExists ? `${name} sudah ada` : `+ ${name}`}
+                      {existingCategory ? `${name} sudah ada • Edit` : `+ ${name}`}
                     </button>
                   );
                 })}

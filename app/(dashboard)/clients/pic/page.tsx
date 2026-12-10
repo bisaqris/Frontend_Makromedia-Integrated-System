@@ -220,14 +220,16 @@ export default function DataPicClientPage() {
             />
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="md"
+            leftIcon={<FileSpreadsheet className="w-4 h-4" />}
+            className="px-5 shadow-2xs"
             onClick={() => setIsImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Import Excel</span>
-          </button>
+            Import Excel
+          </Button>
 
           <Link href="/clients/pic/new" className="shrink-0">
             <Button
