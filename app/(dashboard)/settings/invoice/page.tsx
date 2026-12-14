@@ -64,6 +64,7 @@ function InvoiceSettingContent() {
     return { ...s, signerName: clean };
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const [isLoadingSetting, setIsLoadingSetting] = useState(true);
   const [userList, setUserList] = useState<User[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
@@ -136,6 +137,7 @@ function InvoiceSettingContent() {
       ...prev,
       pphPercent: clamped,
     }));
+    setIsDirty(true);
   };
 
   const handleSelectUser = (userId: string) => {
@@ -437,13 +439,11 @@ function InvoiceSettingContent() {
         </div>
       </div>
 
-      {/* Reminder Banner */}
-      <div className="flex items-start sm:items-center gap-3 px-4 py-3 bg-blue-50/70 border border-blue-200/60 rounded-xl text-xs text-blue-800">
-        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
-        <p className="leading-relaxed">
-          <strong className="font-semibold text-blue-900">Perhatian:</strong> Apabila ada perubahan pada tarif PPh, penanggung jawab, rekening bank, atau syarat & ketentuan, pastikan untuk menekan tombol <strong className="font-semibold text-blue-900">&quot;Simpan Pengaturan&quot;</strong> di pojok kanan atas agar perubahan tersimpan permanen ke server dan otomatis tersinkronisasi ke seluruh dokumen Invoice & Quotation. Role FINANCE dapat melihat pengaturan ini, tetapi hanya DIREKTUR yang dapat menyimpan perubahan ke server.
-        </p>
-      </div>
+      {isDirty && (
+        <div className="bg-yellow-100 border-yellow-400 border rounded-md p-3 text-sm text-yellow-800 mt-2">
+          Anda memiliki perubahan yang belum disimpan. Klik "Simpan Pengaturan" untuk menyimpan.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* KOLOM KIRI (7 col): PPh, TTD & Signer, Syarat Ketentuan */}
