@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   Download,
   Upload,
+  Filter,
 } from 'lucide-react';
 import { manpowerService } from '@/lib/services/manpowerService';
 import { positionService } from '@/lib/services/positionService';
@@ -100,10 +101,22 @@ export default function ManpowerPage() {
     const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
     const [importFileName, setImportFileName] = useState('');
     const importFileRef = useRef<HTMLInputElement>(null);
+    const [isFilterOpen, setIsFilterOpen] = useState(false);
+    const filterDropdownRef = useRef<HTMLDivElement>(null);
 
     // State Pagination
     const [currentPage, setCurrentPage] = useState(1);
     const [entriesPerPage, setEntriesPerPage] = useState(10);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (filterDropdownRef.current && !filterDropdownRef.current.contains(event.target as Node)) {
+                setIsFilterOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     const loadData = useCallback(() => {
         manpowerService.getAll()
@@ -349,49 +362,100 @@ export default function ManpowerPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                {/* Filter Position Dropdown */}
-                <select
-                    value={positionFilter}
-                    onChange={(e) => {
-                        setPositionFilter(e.target.value);
-                        setCurrentPage(1);
-                    }}
-                    className="w-full sm:w-44 py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
-                >
-                    <option value="">All Position</option>
-                    {positionOptions.map((pos) => (
-                        <option key={pos} value={pos}>{pos}</option>
-                    ))}
-                </select>
+                {/* Filter Dropdown */}
+                <div className="relative" ref={filterDropdownRef}>
+                    <button
+                        type="button"
+                        onClick={() => setIsFilterOpen((prev) => !prev)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors shadow-2xs"
+                        aria-haspopup="true"
+                        aria-expanded={isFilterOpen}
+                    >
+                        <Filter className="w-4 h-4" />
+                        <span>Filter</span>
+                        {(positionFilter ? 1 : 0) + (skillFilter ? 1 : 0) + (typeFilter ? 1 : 0) > 0 && (
+                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                                {(positionFilter ? 1 : 0) + (skillFilter ? 1 : 0) + (typeFilter ? 1 : 0)}
+                            </span>
+                        )}
+                    </button>
 
-                {/* Filter Skill Dropdown */}
-                <select
-                    value={skillFilter}
-                    onChange={(e) => {
-                        setSkillFilter(e.target.value);
-                        setCurrentPage(1);
-                    }}
-                    className="w-full sm:w-44 py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
-                >
-                    <option value="">All Skill</option>
-                    {skillOptions.map((sk) => (
-                        <option key={sk} value={sk}>{sk}</option>
-                    ))}
-                </select>
+                    {isFilterOpen && (
+                        <div className="absolute left-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-lg space-y-4 lg:left-auto lg:right-0">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold text-slate-800">Filter Data</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPositionFilter('');
+                                        setSkillFilter('');
+                                        setTypeFilter('');
+                                        setCurrentPage(1);
+                                    }}
+                                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                                >
+                                    Reset
+                                </button>
+                            </div>
 
-                {/* Filter Type Dropdown */}
-                <select
-                    value={typeFilter}
-                    onChange={(e) => {
-                        setTypeFilter(e.target.value);
-                        setCurrentPage(1);
-                    }}
-                    className="w-full sm:w-40 py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
-                >
-                    <option value="">All Tipe</option>
-                    <option value="INDIVIDUAL">Perorangan</option>
-                    <option value="VENDOR">Vendor</option>
-                </select>
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                                    Position
+                                </label>
+                                <select
+                                    value={positionFilter}
+                                    onChange={(e) => {
+                                        setPositionFilter(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
+                                    className="w-full py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
+                                >
+                                    <option value="">All Position</option>
+                                    {positionOptions.map((pos) => (
+                                        <option key={pos} value={pos}>{pos}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                                    Skill
+                                </label>
+                                <select
+                                    value={skillFilter}
+                                    onChange={(e) => {
+                                        setSkillFilter(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
+                                    className="w-full py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
+                                >
+                                    <option value="">All Skill</option>
+                                    {skillOptions.map((sk) => (
+                                        <option key={sk} value={sk}>{sk}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                                    Tipe
+                                </label>
+                                <select
+                                    value={typeFilter}
+                                    onChange={(e) => {
+                                        setTypeFilter(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
+                                    className="w-full py-2 px-3 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white text-gray-700 cursor-pointer"
+                                >
+                                    <option value="">All Tipe</option>
+                                    <option value="INDIVIDUAL">Perorangan</option>
+                                    <option value="VENDOR">Vendor</option>
+                                </select>
+                            </div>
+                        </div>
+                    )}
+                </div>
 
                 {/* Button Tambah Manpower */}
                 <Button
