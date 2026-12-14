@@ -332,9 +332,9 @@ export default function ManpowerPage() {
 
     return (
         <div className="p-6 space-y-6">
-            <div className="flex flex-col sm:flex-row items-center gap-3">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)]">
                 {/* Search Bar */}
-                <div className="relative flex-1 w-full">
+                <div className="relative w-full min-w-0">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                         type="text"
@@ -344,10 +344,11 @@ export default function ManpowerPage() {
                             setSearch(e.target.value);
                             setCurrentPage(1);
                         }}
-                        className="w-80 pl-10 pr-4 py-2 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                        className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
                     />
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                 {/* Filter Position Dropdown */}
                 <select
                     value={positionFilter}
@@ -422,6 +423,7 @@ export default function ManpowerPage() {
                     <Plus className="w-4 h-4" />
                     Add Manpower / Vendor
                 </Link>
+                </div>
             </div>
 
             {/* Table Section */}
