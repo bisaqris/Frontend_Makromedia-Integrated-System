@@ -334,7 +334,7 @@ export default function ManpowerPage() {
         <div className="p-6 space-y-6">
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)]">
                 {/* Search Bar */}
-                <div className="relative w-full min-w-0">
+                <div className="relative w-full min-w-0 sm:max-w-sm lg:max-w-md">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                         type="text"
@@ -418,7 +418,7 @@ export default function ManpowerPage() {
                 </Button>
                 <Link
                     href="/manpower/new"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0066ff] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors whitespace-nowrap shadow-2xs"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0066ff] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-xl transition-colors whitespace-nowrap shadow-2xs"
                 >
                     <Plus className="w-4 h-4" />
                     Add Manpower / Vendor
