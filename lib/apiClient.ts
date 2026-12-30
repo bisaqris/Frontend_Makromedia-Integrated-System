@@ -18,7 +18,7 @@ const isApiEnvelope = (value: unknown): value is ApiEnvelope =>
 
 const baseURL =
   process.env.NEXT_PUBLIC_API_URL ||
-  'https://compact-double-sao-vii.trycloudflare.com/api/v1';
+  'https://projectmakro-api.zetech.id/api/v1';
 
 export const apiClient = axios.create({
   baseURL,

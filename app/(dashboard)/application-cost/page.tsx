@@ -173,13 +173,6 @@ function ApplicationCostPageContent() {
         />
       ) : (
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-8 shadow-2xs space-y-6">
-        {isLoading && (
-          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-3 text-xs font-medium text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            Memuat data application cost...
-          </div>
-        )}
-
         {/* Controls: Search & Filters */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="relative w-full md:w-80">
@@ -373,6 +366,12 @@ function ApplicationCostPageContent() {
           </div>
         </div>
 
+{isLoading && (
+  <div className="flex items-center justify-center py-8">
+    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    <span className="ml-2 text-sm text-slate-600">Memuat data application cost...</span>
+  </div>
+)}
       </div>
       )}
     </div>

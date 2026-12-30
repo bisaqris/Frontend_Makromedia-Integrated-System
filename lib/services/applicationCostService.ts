@@ -4,6 +4,13 @@ import {
   ApplicationCostItem,
   ApplicationCostStatus,
 } from '@/types/application-cost';
+import {
+  AiObservation,
+  CitedFact,
+  CostFinding,
+  CostReview,
+  CostReviewRiskLevel,
+} from '@/types/cost-review';
 
 interface BackendClient {
   name?: string | null;
@@ -242,6 +249,72 @@ const mapProductionCost = (
   ],
 });
 
+const toRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const toRecordList = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value)
+    ? value
+        .map(toRecord)
+        .filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+
+const toRiskLevel = (value: unknown): CostReviewRiskLevel => {
+  const raw = typeof value === 'string' ? value.toUpperCase() : '';
+  if (raw === 'HIGH') return 'HIGH';
+  if (raw === 'MEDIUM') return 'MEDIUM';
+  return 'LOW';
+};
+
+const toOptionalNumber = (value: unknown): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+};
+
+const mapCostReview = (raw: unknown): CostReview => {
+  const data = toRecord(raw);
+  if (!data) {
+    throw new Error('Format analisis tidak valid.');
+  }
+
+  const ai = toRecord(data.ai) ?? {};
+  const metrics = toRecord(data.metrics) ?? {};
+  const mode = typeof ai.mode === 'string' ? ai.mode.toUpperCase() : '';
+
+  const findings: CostFinding[] = toRecordList(data.findings).map((finding) => ({
+    code: typeof finding.code === 'string' ? finding.code : undefined,
+    severity: toRiskLevel(finding.severity),
+    message: typeof finding.message === 'string' ? finding.message : '',
+  }));
+
+  const observations: AiObservation[] = toRecordList(ai.observations).map(
+    (observation) => ({
+      text: typeof observation.text === 'string' ? observation.text : '',
+      facts: toRecordList(observation.facts).map((fact): CitedFact => ({
+        label: typeof fact.label === 'string' ? fact.label : '',
+        display: typeof fact.display === 'string' ? fact.display : '',
+      })),
+    })
+  );
+
+  return {
+    riskLevel: toRiskLevel(data.riskLevel),
+    findings,
+    observations,
+    checks: Array.isArray(ai.checks) ? ai.checks.map((check) => String(check)) : [],
+    unavailableReason:
+      typeof ai.reason === 'string' ? ai.reason : undefined,
+    usedAgent: mode === 'AGENT',
+    projectedShare: toOptionalNumber(metrics.projectedShare),
+  };
+};
+
 async function loadProjects(): Promise<BackendProject[]> {
   const firstPage = await apiClient.get<BackendProjectsPage>('/projects', {
     params: { page: 1, limit: 100 },
@@ -372,6 +445,14 @@ export const applicationCostService = {
     }
 
     return (await loadBackendItems()).find((item) => item.id === id) ?? null;
+  },
+
+  getReview: async (id: string): Promise<CostReview> => {
+    const response = await apiClient.get<unknown>(
+      `/production-costs/${id}/review`,
+      { timeout: 60000 }
+    );
+    return mapCostReview(response.data);
   },
 
   updateStatus: async (

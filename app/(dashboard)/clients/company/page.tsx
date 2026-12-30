@@ -15,11 +15,12 @@ import {
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmModal from '@/components/shared/ConfirmModal';
+import Modal from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
 import { companyClientService } from '@/lib/services/clientService';
 import { ClientCompany, CreateClientCompanyDTO } from '@/types/client';
 import ErrorState from '@/components/shared/ErrorState';
-import { parseExcelRows } from '@/lib/excel';
+import { parseExcelRows, downloadClientImportTemplate } from '@/lib/excel';
 import { getApiErrorMessage } from '@/lib/utils';
 
 const readCell = (row: Record<string, unknown>, aliases: string[]): string => {
@@ -44,6 +45,9 @@ export default function ListClientCompanyPage() {
   const [companyToDelete, setCompanyToDelete] = useState<ClientCompany | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isImporting, setIsImporting] = useState<boolean>(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [parsedRows, setParsedRows] = useState<Record<string, unknown>[]>([]);
+  const [importFileName, setImportFileName] = useState('');
   const importFileRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(() => {
@@ -241,20 +245,13 @@ export default function ListClientCompanyPage() {
             <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <input
-            ref={importFileRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleImportFileChange}
-            className="hidden"
-          />
           <Button
             type="button"
             variant="outline"
             size="md"
             leftIcon={<FileSpreadsheet className="w-4 h-4" />}
             className="px-5 shadow-2xs"
-            onClick={() => importFileRef.current?.click()}
+            onClick={() => setIsImportModalOpen(true)}
             isLoading={isImporting}
           >
             Import Excel
