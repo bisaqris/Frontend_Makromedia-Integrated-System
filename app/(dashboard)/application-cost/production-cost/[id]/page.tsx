@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
+import CostReviewSection from '@/components/application-cost/CostReviewSection';
 import { applicationCostService } from '@/lib/services/applicationCostService';
 import { ApplicationCostItem, ApplicationCostStatus } from '@/types/application-cost';
+import { CostReview } from '@/types/cost-review';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/lib/utils';
 import RoleGuard from '@/components/auth/RoleGuard';
@@ -29,6 +32,9 @@ function ProductionCostDetailPageContent() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [review, setReview] = useState<CostReview | null>(null);
+  const [isApprovalReasonModalOpen, setIsApprovalReasonModalOpen] = useState(false);
+  const [approvalReason, setApprovalReason] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -54,15 +60,21 @@ function ProductionCostDetailPageContent() {
     };
   }, [id]);
 
+  const handleReviewLoaded = useCallback((nextReview: CostReview) => {
+    setReview(nextReview);
+  }, []);
+
   const handleStatusUpdate = async (
     status: ApplicationCostStatus,
     message: string,
-    tone: 'success' | 'info'
+    tone: 'success' | 'info',
+    noteOverride?: string
   ) => {
     setIsSubmitting(true);
+    const noteToSend = noteOverride ?? notes;
     try {
-      await applicationCostService.updateStatus(id, 'Production Cost', status, notes);
-      setItem((prev) => (prev ? { ...prev, status, notes } : prev));
+      await applicationCostService.updateStatus(id, 'Production Cost', status, noteToSend);
+      setItem((prev) => (prev ? { ...prev, status, notes: noteToSend } : prev));
       showToast[tone](message);
       router.push('/application-cost');
     } catch (err: unknown) {
@@ -71,8 +83,30 @@ function ProductionCostDetailPageContent() {
     }
   };
 
-  const handleApprove = () =>
-    handleStatusUpdate('APPROVED', `Pengajuan Biaya Produksi (${item?.projectName ?? ''}) berhasil disetujui!`, 'success');
+  const handleApprove = async () => {
+    // Bila analisis AI sudah dibuka dan risikonya tinggi, alasan persetujuan wajib diisi.
+    if (review?.riskLevel === 'HIGH') {
+      setApprovalReason('');
+      setIsApprovalReasonModalOpen(true);
+      return;
+    }
+    await handleStatusUpdate(
+      'APPROVED',
+      `Pengajuan Biaya Produksi (${item?.projectName ?? ''}) berhasil disetujui!`,
+      'success'
+    );
+  };
+
+  const handleHighRiskApprove = async () => {
+    const reason = approvalReason.trim();
+    if (!reason) return;
+    await handleStatusUpdate(
+      'APPROVED',
+      `Pengajuan Biaya Produksi (${item?.projectName ?? ''}) berhasil disetujui!`,
+      'success',
+      reason
+    );
+  };
 
   const handleRevise = () =>
     handleStatusUpdate('REJECTED', `Pengajuan Biaya Produksi (${item?.projectName ?? ''}) ditolak.`, 'info');
@@ -120,6 +154,7 @@ function ProductionCostDetailPageContent() {
   const profitMarginVal = item.profitMargin ?? 0;
 
   const categories = item.categories ?? [];
+  const isPending = item.status === 'PENDING' || item.status === 'Pending';
 
   return (
     <div className="space-y-6 pb-16">
@@ -331,9 +366,14 @@ function ProductionCostDetailPageContent() {
         );
       })()}
 
+      {/* Analisis AI hanya untuk Direktur saat pengajuan masih pending. */}
+      {canApproveCost && isPending && (
+        <CostReviewSection costId={id} onReviewLoaded={handleReviewLoaded} />
+      )}
+
       {/* Action Buttons Row (Cancel, Revise, Approve) WITHOUT Preview Button */}
       <div className="flex items-center justify-between pt-4">
-        {canApproveCost && (item.status === 'PENDING' || item.status === 'Pending') && (
+        {canApproveCost && isPending && (
           <>
             <Button
               type="button"
@@ -370,6 +410,57 @@ function ProductionCostDetailPageContent() {
           </>
         )}
       </div>
+
+      <Modal
+        isOpen={isApprovalReasonModalOpen}
+        onClose={() => {
+          if (!isSubmitting) setIsApprovalReasonModalOpen(false);
+        }}
+        title="Alasan Persetujuan"
+        maxWidth="md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={isSubmitting}
+              onClick={() => setIsApprovalReasonModalOpen(false)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={!approvalReason.trim() || isSubmitting}
+              isLoading={isSubmitting}
+              onClick={handleHighRiskApprove}
+            >
+              Lanjut
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <label
+            htmlFor="approval-reason"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Risiko tinggi: mengapa tetap disetujui?
+          </label>
+          <textarea
+            id="approval-reason"
+            rows={4}
+            value={approvalReason}
+            onChange={(e) => setApprovalReason(e.target.value)}
+            placeholder="Tuliskan alasan persetujuan..."
+            disabled={isSubmitting}
+            className="w-full border border-slate-200 rounded-xl p-3 text-xs sm:text-sm text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:border-primary disabled:bg-slate-50"
+            autoFocus
+          />
+        </div>
+      </Modal>
     </div>
   );
 }
