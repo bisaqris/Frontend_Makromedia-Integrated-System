@@ -52,7 +52,7 @@ export const OfflineBanner: React.FC = () => {
       <div className="flex items-center gap-2 flex-1 min-w-0">
         <AlertTriangle className="w-4 h-4 shrink-0 text-amber-100" />
         <span className="truncate">
-          <strong>Koneksi Backend Terputus:</strong> Server backend ({process.env.NEXT_PUBLIC_API_URL || 'https://compact-double-sao-vii.trycloudflare.com/api/v1'}) sedang tidak aktif atau tidak dapat dijangkau.
+          <strong>Koneksi Backend Terputus:</strong> Server backend ({process.env.NEXT_PUBLIC_API_URL || 'https://projectmakro-api.zetech.id/api/v1'}) sedang tidak aktif atau tidak dapat dijangkau.
         </span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
